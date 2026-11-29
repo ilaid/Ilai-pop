@@ -106,6 +106,12 @@ indicator("Sav FX - Cycles & Devil Marks", shorttitle="Sav FX", overlay=false, m
 //  week before or after New York does. The shift is left in the settings for
 //  moving the ladder on purpose, and belongs on 0.
 //
+//  CYCLE DIVIDERS, on the candles
+//
+//  A vertical line at every turn of a cycle, one switch per level, so you pick
+//  which of them you want. Each line stands on the same instant as its row's
+//  cell edge below, and carries the Q1 to Q4 of the block it opens.
+//
 //  DEVIL MARKS, also on the candles
 //
 //  A candle whose body runs to one end with no wick there leaves a short line at
@@ -704,61 +710,125 @@ if barstate.islast
 // "at least one output" rule and is excluded from the pane and the scale
 plot(0, "", display = display.none, editable = false)
 
-
 // ═══════════════════════════════════════════════════════════════════════════════
-//  QUARTER DIVIDERS
+//  CYCLE DIVIDERS
 //
-//  A vertical line on the candles wherever the chart's own container turns over:
-//  the 90 min on a 5 minute chart, the 22.5 min on a 1 minute one, which is the
-//  sub cycle each of those charts is read against. They are the two charts this
-//  is wanted on, so no other timeframe draws one.
+//  A vertical line on the candles at every turn of a cycle, one switch per
+//  level, so you choose which of them you want to see. Nothing is on by
+//  default but the 90 minute and the 22.5 minute, which is what this used to
+//  draw on its own.
 //
-//  The line is placed half a bar before the opening candle of the new block,
-//  like every cell edge in the pane below, so it falls in the gap between two
-//  candles rather than through the middle of one, and it stands on exactly the
-//  same instant as the row boundary underneath it.
+//  A line is placed half a bar before the FIRST CANDLE of the new block, which
+//  is the same coordinate the row below opens its cell on, so the two always
+//  stand on one instant. Measured off a real bar rather than off the computed
+//  boundary, a line cannot drift when the turn falls in a hole in the data -
+//  overnight, a weekend, a holiday.
 //
-//  Each line is also numbered with the quarter it opens - Q1 to Q4, the same
-//  number the row below gives that block - written on the line itself. Pine is
-//  not told where the chart is scrolled to, so the height is taken from the
-//  last hundred candles: the middle of their range, or their high or their low.
+//  Each level also carries the number of the block it opens, Q1 to Q4, the
+//  same number its row gives that block, in the level's own colour. A level
+//  that carries no number on this bar - Friday, a dead week - prints nothing.
+//  Pine is not told where the chart is scrolled to, so the height is taken
+//  from the last hundred candles: the middle of their range, or their high or
+//  their low.
+//
+//  Each level only draws where its own cell is at least two bars wide, so a
+//  22.5 minute line never appears on an hourly chart and a daily one never on
+//  the daily chart itself, where every bar would carry one.
+//
+//  TradingView allows 500 lines and 500 labels in total, shared with the Devil
+//  marks, and every level kept costs its own share: "Turns Kept Per Cycle"
+//  times however many levels are switched on.
 // ═══════════════════════════════════════════════════════════════════════════════
 
-g_vl = "Quarter Dividers"
-vlOn      = input.bool(true, "Enable", group = g_vl, tooltip = "A vertical line at every turn of the block the chart is read against: each 90 min on the 5 minute chart, each 22.5 min on the 1 minute chart. Nothing is drawn on any other timeframe.")
-vlCol     = input.color(color.new(#787b86, 35), "Colour", inline = "vl", group = g_vl)
+g_vl = "Cycle Dividers"
+vlOn1 = input.bool(false, "Quadrennial",   inline = "d1", group = g_vl)
+vlC1  = input.color(color.new(#b2b5be, 20), "", inline = "d1", group = g_vl)
+vlOn2 = input.bool(false, "Yearly",        inline = "d2", group = g_vl)
+vlC2  = input.color(color.new(#787b86, 25), "", inline = "d2", group = g_vl)
+vlOn3 = input.bool(false, "Quarter Split", inline = "d3", group = g_vl)
+vlC3  = input.color(color.new(#787b86, 30), "", inline = "d3", group = g_vl)
+vlOn4 = input.bool(false, "Weekly",        inline = "d4", group = g_vl)
+vlC4  = input.color(color.new(#787b86, 30), "", inline = "d4", group = g_vl)
+vlOn5 = input.bool(false, "Daily",         inline = "d5", group = g_vl)
+vlC5  = input.color(color.new(#787b86, 35), "", inline = "d5", group = g_vl)
+vlOn6 = input.bool(false, "6 Hour",        inline = "d6", group = g_vl)
+vlC6  = input.color(color.new(#787b86, 35), "", inline = "d6", group = g_vl)
+vlOn7 = input.bool(true,  "90 Minute",     inline = "d7", group = g_vl)
+vlC7  = input.color(color.new(#787b86, 35), "", inline = "d7", group = g_vl)
+vlOn8 = input.bool(true,  "22.5 Minute",   inline = "d8", group = g_vl)
+vlC8  = input.color(color.new(#787b86, 45), "", inline = "d8", group = g_vl)
+vlOn9 = input.bool(false, "5.625 Minute",  inline = "d9", group = g_vl)
+vlC9  = input.color(color.new(#787b86, 55), "", inline = "d9", group = g_vl)
+
 vlStyleIn = input.string("Dotted", "Line style", options = ["Solid", "Dotted", "Dashed"], inline = "vl", group = g_vl)
 vlWidth   = input.int(1, "Width", minval = 1, maxval = 5, inline = "vl", group = g_vl)
-vlKeep    = input.int(50, "Lines Kept", minval = 2, maxval = 200, group = g_vl, tooltip = "How many of them stay on the chart. TradingView allows 500 lines in total and the Devil marks want their share, so this is where to give some back if they ever run out.")
+vlKeep    = input.int(25, "Turns Kept Per Cycle", minval = 2, maxval = 200, group = g_vl, tooltip = "How many turns of each level stay on the chart. TradingView allows 500 lines in total and the Devil marks want their share, so this is the number to bring down when you have several levels switched on at once: nine levels at 25 is already 225 lines.")
 vlNumOn   = input.bool(true, "Number each line", inline = "vn", group = g_vl)
-vlNumCol  = input.color(#787b86, "", inline = "vn", group = g_vl)
-vlNumPos  = input.string("Middle", "Height", options = ["Top", "Middle", "Bottom"], inline = "vn2", group = g_vl, tooltip = "Which quarter of its container the block opening on this line is: Q1 to Q4, the same number the row below gives it. Pine cannot see where the chart is scrolled to, so the height is read off the last hundred candles - the middle of their range, their high, or their low.")
-vlNumSize = input.string("small", "Size", options = ["tiny", "small", "normal", "large"], inline = "vn2", group = g_vl)
+vlNumSize = input.string("small", "Size", options = ["tiny", "small", "normal", "large"], inline = "vn", group = g_vl)
+vlNumPos  = input.string("Middle", "Number height", options = ["Top", "Middle", "Bottom"], group = g_vl, tooltip = "Which quarter of its container the block opening on the line is: Q1 to Q4, the same number the row below gives it, in that level's own colour. Pine cannot see where the chart is scrolled to, so the height is read off the last hundred candles - the middle of their range, their high, or their low.")
 
 vlStyle   = vlStyleIn == "Solid" ? line.style_solid : vlStyleIn == "Dotted" ? line.style_dotted : line.style_dashed
 vlTxtSize = vlNumSize == "tiny" ? size.tiny : vlNumSize == "normal" ? size.normal : vlNumSize == "large" ? size.large : size.small
-
-// the block this chart is read against, and nothing on any other timeframe
-vlTf  = tfs == 300 or tfs == 60
-vlAt  = tfs == 300 ? l90 : l225
-vlNum = tfs == 300 ? i90 : i225
 
 // where the number sits, off the last hundred candles
 vlHi = nz(ta.highest(high, 100), high)
 vlLo = nz(ta.lowest(low, 100), low)
 vlY  = vlNumPos == "Top" ? vlHi : vlNumPos == "Bottom" ? vlLo : (vlHi + vlLo) / 2
 
-var line[]  vls  = array.new<line>()
-var label[] vlbs = array.new<label>()
+// THE COARSEST CHART EACH LEVEL STILL READS ON: its cell has to be at least two
+// bars wide, or every bar would carry a line and the level would say nothing
+vl1 = vlOn1 and tfs <= 2592000      // year      - monthly and below
+vl2 = vlOn2 and tfs <=  604800      // quarter   - weekly and below
+vl3 = vlOn3 and tfs <=   86400      // split     - daily and below
+vl4 = vlOn4 and tfs <=   86400      // week      - daily and below
+vl5 = vlOn5 and tfs <=   43200      // day       - 12 hour and below
+vl6 = vlOn6 and tfs <=   10800      // session   - 3 hour and below
+vl7 = vlOn7 and tfs <=    2700      // 90 min    - 45 min and below
+vl8 = vlOn8 and tfs <=     540      // 22.5 min  - 9 min and below
+vl9 = vlOn9 and tfs <=     120      // 5.625 min - 2 min and below
 
-if vlOn and vlTf and vlAt != vlAt[1]
-    // two points on one instant, extended both ways: a line up the whole pane
-    array.push(vls, line.new(vlAt - halfBar, close, vlAt - halfBar, close + syminfo.mintick, xloc = xloc.bar_time, extend = extend.both, color = vlCol, style = vlStyle, width = vlWidth, force_overlay = true))
-    // the number rides on the line itself: no bubble, just the text
-    array.push(vlbs, label.new(vlAt - halfBar, vlY, vlNumOn ? "Q" + str.tostring(vlNum) : "", xloc = xloc.bar_time, style = label.style_none, textcolor = vlNumCol, size = vlTxtSize, force_overlay = true))
-    while array.size(vls) > vlKeep
-        line.delete(array.shift(vls))
-        label.delete(array.shift(vlbs))
+var line[]  dl1 = array.new<line>()
+var label[] db1 = array.new<label>()
+var line[]  dl2 = array.new<line>()
+var label[] db2 = array.new<label>()
+var line[]  dl3 = array.new<line>()
+var label[] db3 = array.new<label>()
+var line[]  dl4 = array.new<line>()
+var label[] db4 = array.new<label>()
+var line[]  dl5 = array.new<line>()
+var label[] db5 = array.new<label>()
+var line[]  dl6 = array.new<line>()
+var label[] db6 = array.new<label>()
+var line[]  dl7 = array.new<line>()
+var label[] db7 = array.new<label>()
+var line[]  dl8 = array.new<line>()
+var label[] db8 = array.new<label>()
+var line[]  dl9 = array.new<line>()
+var label[] db9 = array.new<label>()
+
+// one line per turn, with its own number riding on it: two points on the one
+// instant, extended both ways, which is a line up the whole pane
+divider(line[] ls, label[] lbs, bool on, bool fresh, int num, color col) =>
+    if on and fresh
+        array.push(ls, line.new(time - halfBar, close, time - halfBar, close + syminfo.mintick, xloc = xloc.bar_time, extend = extend.both, color = col, style = vlStyle, width = vlWidth, force_overlay = true))
+        array.push(lbs, label.new(time - halfBar, vlY, vlNumOn and not na(num) ? "Q" + str.tostring(num) : "", xloc = xloc.bar_time, style = label.style_none, textcolor = col, size = vlTxtSize, force_overlay = true))
+        while array.size(ls) > vlKeep
+            line.delete(array.shift(ls))
+            label.delete(array.shift(lbs))
+
+// A level turns over when its own block does. The fast levels are told by the
+// block's own start, the slow three by the id the row below is keyed on, which
+// is the same thing: both change on the first bar of the new block and nowhere
+// else.
+divider(dl1, db1, vl1, cycId     != cycId[1],     iCyc4, vlC1)
+divider(dl2, db2, vl2, qtrId     != qtrId[1],     iQtr,  vlC2)
+divider(dl3, db3, vl3, splitId   != splitId[1],   iSp,   vlC3)
+divider(dl4, db4, vl4, weekStart != weekStart[1], iWeek, vlC4)
+divider(dl5, db5, vl5, dayStart  != dayStart[1],  iDay,  vlC5)
+divider(dl6, db6, vl6, l6        != l6[1],        iSess, vlC6)
+divider(dl7, db7, vl7, l90       != l90[1],       i90,   vlC7)
+divider(dl8, db8, vl8, l225      != l225[1],      i225,  vlC8)
+divider(dl9, db9, vl9, l562      != l562[1],      i5625, vlC9)
 
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -770,7 +840,7 @@ if vlOn and vlTf and vlAt != vlAt[1]
 //  candle can still grow the wick that would disqualify it. It then stays only
 //  while that area is untouched: once price trades through it the wick has been
 //  filled in and the mark is gone, and that part is checked live, not on close.
-//  Drawn on the candles with force_overlay, like the quarter dividers.
+//  Drawn on the candles with force_overlay, like the cycle dividers.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 g_dev = "Devil Marks"

@@ -5,9 +5,12 @@ Two unrelated things live here:
 - `index.html` — a single file trade journal (Supabase backed).
 - `pine/SavFX_Quarterly_Cycles.pine` — one TradingView Pine v5 indicator in
   three parts: the Quarterly Theory cycle ladder as rows of boxes in its own
-  pane, the Quarter Dividers (a vertical line at each turn of the block the
-  chart is read against, 90 min on 5m and 22.5 min on 1m, those two timeframes
-  only, each carrying the Q1 to Q4 of the block it opens), and the Devil Marks.
+  pane, the Cycle Dividers (a vertical line at each turn of a cycle, **one
+  switch per level** so the owner picks which to show — 90 min and 22.5 min are
+  the two on by default, which is what it drew before — each line standing on
+  the same instant as its row's cell edge and carrying the Q1 to Q4 of the
+  block it opens; a level only draws where its cell is at least two bars wide),
+  and the Devil Marks.
   Everything but the ladder reaches the price chart with `force_overlay` while
   the script itself is `overlay = false`, which is the only way to have both at
   once.
