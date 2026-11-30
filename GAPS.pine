@@ -35,8 +35,9 @@ indicator("QT Gaps | Collective + Chart", overlay = true, max_boxes_count = 300,
 // ונספרת רק בתת-המחזור שמיד אחרי. בתת-המחזור הראשון של מיכל אין יעד.
 //   קופסה: גאפ יעד שחזרו אליו הופך למסגרת בלבד, עם ↩ ומי חזר.
 //     שלישייה שורית — נספרים 1·2 · שלישייה דובית — 1·2·3 · זוג — 3·4.
-//   Easy Target (◎): הגאפ החי הקרוב ביותר מתת-המחזור הקודם שעוד לא חזרו אליו.
-//     אין — ◎² = הקרוב מלפני 2 תת-מחזורים. 1H: שישי בלי יעד. בלי אחוזים.
+//   Easy Target: הגאפ החי הקרוב ביותר מתת-המחזור הקודם שעוד לא חזרו אליו —
+//     שורת "Easy Target" מתחת לקופסה (או מעליה / בכיתוב). אין — "Easy Target 2"
+//     = הקרוב מלפני 2 תת-מחזורים. 1H: שישי בלי יעד. בלי אחוזים.
 //   טבלה (באמצע משמאל): כל נכס לחוד — האם חזר לגאפ חי שלו (קולקטיבי או לא)
 //     מהמחזור הקודם. החץ = הכיוון שהחזרה מתדלקת: ▲ = חזר לגאפ שורי (מתחת) ·
 //     ▼ = לגאפ דובי (מעל) · אפור = עוד לא. גאפ שהנכס הפך ל-IFVG — נמחק.
@@ -94,7 +95,8 @@ showCE    = input.bool(false, "קו CE (חצי גאפ)", group = grpLook)
 grpRet    = "חזרה לגאפ (תדלוק)"
 retBox    = input.bool(true, "קופסה שחזרו אליה — מסגרת בלבד", tooltip = "גאפ של תת-המחזור הקודם שחזרו אליו בתת-המחזור הנוכחי.", group = grpRet)
 tgtOnly   = input.bool(false, "הצג רק גאפי יעד (תת-המחזור הקודם)", tooltip = "הכי נקי: רק הגאפים שהתת-מחזור הנוכחי אמור לחזור אליהם.", group = grpRet)
-easyOn    = input.bool(true, "Easy Target — סימון היעד הבא (◎)", tooltip = "הגאפ החי הקרוב ביותר מתת-המחזור הקודם שעוד לא חזרו אליו. אין כזה — גאפ מלפני 2 תת-מחזורים.", group = grpRet)
+easyOn    = input.bool(true, "Easy Target — סימון היעד הבא", tooltip = "הגאפ החי הקרוב ביותר מתת-המחזור הקודם שעוד לא חזרו אליו. אין כזה — גאפ מלפני 2 תת-מחזורים (Easy Target 2).", group = grpRet)
+easyPos   = input.string("מתחת לקופסה", "מיקום הכיתוב Easy Target", options = ["מתחת לקופסה", "מעל הקופסה", "שורה נוספת בכיתוב"], group = grpRet)
 easyAlw   = input.bool(true, "הצג את קופסת היעד גם אחרי ההצצה", group = grpRet)
 retCorner = input.bool(true, "שורת חזרה בפינה (כל נכס לחוד)", group = grpRet)
 retPos    = input.string("באמצע משמאל", "מיקום", options = ["באמצע משמאל", "באמצע מימין", "למטה משמאל", "למטה מימין", "למעלה משמאל", "למעלה מימין"], group = grpRet)
@@ -743,6 +745,18 @@ f_box(int x1, float top, float bot, color c, string txt, bool hollow) =>
         array.push(lns, line.new(x1, (top + bot) / 2, bar_index, (top + bot) / 2, color = color.new(c, 50), style = line.style_dashed, width = 1))
     0
 
+// שורת Easy Target — תווית שקופה מתחת לקופסה / מעליה, באותו צד של הכיתוב
+f_easyLbl(int x1, float top, float bot, color c, string txt) =>
+    if txt != "" and easyPos != "שורה נוספת בכיתוב"
+        int  xm = capH == "שמאל" ? x1 : capH == "ימין" ? bar_index : int((x1 + bar_index) / 2)
+        bool up = easyPos == "מעל הקופסה"
+        array.push(lbs, label.new(xm, up ? top : bot, txt, style = up ? label.style_label_down : label.style_label_up, color = color.new(c, 100), textcolor = color.new(c, 10), size = capSz))
+    0
+
+// בתוך הכיתוב — שורה חדשה
+f_easyIn(string txt) =>
+    txt != "" and easyPos == "שורה נוספת בכיתוב" ? "\n" + txt : ""
+
 // קולקטיבי מצויר?
 f_collShown(Gap g) =>
     drawColl and not na(g.drwTop) and (g.armed or not collArm) and (not tgtOnly or g.refId == tgtRef)
@@ -803,7 +817,7 @@ if barstate.islast and easyOn and tgtRef != -1 and f_tfOn(tfClass)
                             eKind := 1
                             eIdx  := i
             if eIdx != -1
-                eTxt := lvl == 1 ? " ◎" : " ◎²"
+                eTxt := lvl == 1 ? "Easy Target" : "Easy Target 2"
 
 if barstate.islast
     while array.size(bxs) > 0
@@ -833,7 +847,9 @@ if barstate.islast
                             x1  := math.min(x1, ow.origin)
                             array.set(merged, j, true)
                 string ht = f_hitTxt(gz)
-                f_box(x1, top, bot, f_gapCol(gz.kind, gz.dir), f_subName(tfClass, gz.birthT) + " " + f_bornTxt(tfClass, gz.birthT) + " " + f_legsTxt(gz) + (gz.volImb ? " V" : "") + ht + (eT ? eTxt : ""), retBox and ht != "")
+                f_box(x1, top, bot, f_gapCol(gz.kind, gz.dir), f_subName(tfClass, gz.birthT) + " " + f_bornTxt(tfClass, gz.birthT) + " " + f_legsTxt(gz) + (gz.volImb ? " V" : "") + ht + (eT ? f_easyIn(eTxt) : ""), retBox and ht != "")
+                if eT
+                    f_easyLbl(x1, top, bot, f_gapCol(gz.kind, gz.dir), eTxt)
     if (drawOwn or (eKind == 1 and easyAlw)) and array.size(owns) > 0
         for i = 0 to array.size(owns) - 1
             OwnGap og = array.get(owns, i)
@@ -858,7 +874,9 @@ if barstate.islast
                     color oCol   = isColl ? f_gapCol(kOf, og.dir) : og.dir == 1 ? ownBull : ownBear
                     if not isColl and og.hit and og.refId == tgtRef
                         ht := " ↩"
-                    f_box(og.origin, og.top, og.bot, oCol, f_subName(tfClass, og.birthT) + " " + f_bornTxt(tfClass, og.birthT) + " " + (isColl ? lgTx : ownName) + (og.volImb ? " V" : "") + ht + (eO ? eTxt : ""), retBox and ht != "")
+                    f_box(og.origin, og.top, og.bot, oCol, f_subName(tfClass, og.birthT) + " " + f_bornTxt(tfClass, og.birthT) + " " + (isColl ? lgTx : ownName) + (og.volImb ? " V" : "") + ht + (eO ? f_easyIn(eTxt) : ""), retBox and ht != "")
+                    if eO
+                        f_easyLbl(og.origin, og.top, og.bot, oCol, eTxt)
 
 // ═══════════════════════════════════════════════════════════════════
 // טבלת החזרה — כל נכס לחוד: חזר לגאפ חי שלו מתת-המחזור הקודם?
