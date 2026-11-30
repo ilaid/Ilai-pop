@@ -585,8 +585,8 @@ if array.size(gaps) > 0
         if barstate.isconfirmed and bar_index > gu.birth and gu.isDead(cA, cB)
             array.remove(gaps, i)
         else
-            // חזרה — רק בתת-המחזור שאחרי, כל משבצת לפי הנכס שלה
-            if gu.refId == tgtRef and bar_index > gu.birth
+            // חזרה — בתת-המחזור שאחרי (↩), וגם לגאפ מלפני 2 (רק בשביל Easy Target)
+            if (gu.refId == tgtRef or gu.refId == tgt2Ref) and bar_index > gu.birth
                 int sa = k0 ? 0 : 2
                 int sb = k0 ? 1 : 3
                 if f_touch(gu.dir, gu.aBot, gu.aTop, f_hiA(sa), f_loA(sa))
@@ -605,7 +605,7 @@ if array.size(gaps) > 0
 if array.size(owns) > 0
     for i = array.size(owns) - 1 to 0
         OwnGap og = array.get(owns, i)
-        if og.refId == tgtRef and f_touch(og.dir, og.bot, og.top, high, low)
+        if (og.refId == tgtRef or og.refId == tgt2Ref) and f_touch(og.dir, og.bot, og.top, high, low)
             og.hit := true
         if barstate.isconfirmed
             if og.dir == 1 ? close < og.bot : close > og.top
@@ -800,7 +800,7 @@ if barstate.islast and easyOn and tgtRef != -1 and f_tfOn(tfClass)
             if array.size(gaps) > 0
                 for i = 0 to array.size(gaps) - 1
                     Gap g = array.get(gaps, i)
-                    if g.refId == rf and not na(g.drwTop) and f_hitTxt(g) == "" and not (g.hitA or g.hitB or g.hitC)
+                    if g.refId == rf and not na(g.drwTop) and not (g.hitA or g.hitB or g.hitC)
                         float dd = f_dist(g.dir, g.drwBot, g.drwTop)
                         if dd >= 0 and (na(best) or dd < best)
                             best  := dd
