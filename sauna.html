@@ -112,12 +112,41 @@ body{
 .heat{padding:8px 14px 0;font-size:13px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:8px}
 .bar{flex:1;height:10px;border-radius:9px;background:#e8dcc6;overflow:hidden}
 .bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#3bb3ff,#ffd21f,#ff7a00,#e2262d);transition:width .4s}
-.names{list-style:none;padding:10px 14px;display:grid;gap:6px;flex:1}
+.names{list-style:none;padding:10px 14px;display:grid;grid-template-columns:minmax(0,1fr);gap:6px;flex:1}
 .names li{display:flex;align-items:center;gap:8px;background:#fff;border:2px dashed #e2cfa9;border-radius:12px;padding:7px 10px;font-weight:700;min-height:40px}
 .names li.empty{color:#b8a07a;font-weight:500;justify-content:center}
+.names li.vip{background:linear-gradient(90deg,#fff3b0,#ffd21f);border:2px solid #f5a400;color:#5a3300;box-shadow:0 0 0 2px #fff inset}
+.names li.vip .av{background:#fff;animation:crown 2.4s infinite ease-in-out}
+.names li.vip small{display:block;font-weight:600;font-size:12px;opacity:.8}
+.crew{margin:4px 14px 0;padding:8px;border-radius:14px;background:#e8f1ff;border:2px solid #6aa8ff}
+.crew-t{font-size:12px;font-weight:800;color:var(--blue2);text-align:center;margin-bottom:6px}
+.crew-g{display:grid;grid-template-columns:1fr 1fr;gap:5px}
+.crew-g span{background:#fff;border-radius:10px;padding:5px 6px;font-weight:800;font-size:14px;text-align:center;color:var(--navy);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.open-t{padding:10px 14px 0;font-size:12px;font-weight:800;color:var(--muted)}
+.names.open{padding-top:6px}
+.share{display:block;margin:0 14px 14px;text-align:center;text-decoration:none;font-weight:800;font-size:14px;color:#fff;background:#1fa855;border-radius:12px;padding:8px;box-shadow:0 3px 0 #11733a}
+.top-sponsor{margin-bottom:10px}
+.king{margin-top:30px;background:linear-gradient(180deg,#2160d6,var(--blue2));border:4px solid var(--yellow);border-radius:22px;padding:16px 18px;color:#fff;box-shadow:0 8px 0 #0003}
+.king h3{font-weight:900;font-size:24px;color:var(--yellow);margin-bottom:10px}
+.king ol{list-style:none;display:grid;gap:8px}
+.king li{display:flex;align-items:center;gap:10px;background:#ffffff1a;border-radius:12px;padding:8px 12px;font-weight:700}
+.king li .m{font-size:22px}.king li .c{margin-inline-start:auto;color:var(--yellow);font-weight:900}
+.king .none{opacity:.8;font-weight:500}
+.secret{margin-top:30px;position:relative;background:#f4ead2;border:3px dashed #6b5a45;border-radius:18px;padding:22px 18px 18px;
+  font-family:'Courier New',monospace;color:#2b2116;box-shadow:0 8px 0 #0003;overflow:hidden}
+.secret .stamp{position:absolute;top:14px;left:12px;transform:rotate(-14deg);border:4px solid var(--red);color:var(--red);
+  font-family:'Rubik',sans-serif;font-weight:900;font-size:20px;padding:2px 10px;border-radius:8px;opacity:.85}
+.secret h3{font-family:'Rubik',sans-serif;font-weight:900;font-size:22px;margin-bottom:8px}
+.secret .goal{font-family:'Rubik',sans-serif;font-weight:900;font-size:clamp(22px,5vw,32px);color:var(--red2)}
+.secret .redact{background:#2b2116;color:#2b2116;border-radius:3px;padding:0 4px;user-select:none}
+.secret .pb{height:22px;background:#d9c9a3;border-radius:12px;overflow:hidden;margin-top:12px;border:2px solid #6b5a45}
+.secret .pb i{display:block;height:100%;width:0;background:repeating-linear-gradient(45deg,#1aa3ff 0 12px,#0a6fd6 12px 24px);transition:width 1.5s ease-out}
+.secret .pbl{font-weight:700;font-size:14px;margin-top:6px}
+.secret button{margin-top:10px;font-family:'Rubik',sans-serif;font-weight:800;border:2px solid #2b2116;background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}
+@keyframes crown{0%,100%{transform:rotate(-8deg)}50%{transform:rotate(8deg) scale(1.1)}}
 .names li.mine{border-style:solid;border-color:var(--ok);background:#effcf3}
 .names .av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:15px;background:#ffe9a8;flex:none}
-.names .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.names .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .names .x{border:none;background:#ffe1e1;color:var(--red);border-radius:8px;width:28px;height:28px;font-weight:900;cursor:pointer;font-size:14px}
 .add{display:flex;gap:6px;padding:0 14px 14px}
 .add input{flex:1;min-width:0;border:2px solid #d9c59f;border-radius:12px;padding:10px 12px;font-family:inherit;font-size:16px;background:#fff;outline:none}
@@ -171,6 +200,7 @@ footer{margin-top:30px;text-align:center}
     <div class="mega" aria-hidden="true">📣</div>
     <div class="bucket" aria-hidden="true">🪣</div>
 
+    <div class="plank navy top-sponsor"><span class="h4 t-white">⭐ בחסות <span class="t-yellow">טל דן אלתי ואיתן</span> ⭐</span></div><br>
     <div class="plank wood"><div class="h1 t-yellow">אילן המאמן</div></div><br>
     <div class="plank blue">
       <div class="h2 t-white">אתה מוזמן לסאונה</div>
@@ -216,7 +246,7 @@ footer{margin-top:30px;text-align:center}
   <!-- ===== Calendar ===== -->
   <div class="section-title">
     <div class="plank wood" style="transform:rotate(.6deg)"><div class="h3 t-yellow">📅 תירשם!</div></div>
-    <p style="color:#fff;font-weight:700;margin-top:10px;text-shadow:0 2px 0 #0007">עד 4 אנשים בכל סאונה. מי שראשון – מזיע ראשון.</p>
+    <p style="color:#fff;font-weight:700;margin-top:10px;text-shadow:0 2px 0 #0007">בכל סאונה: מקום שמור לאילן 👑 + צוות החסות (תמיד בפנים) + 4 מקומות פתוחים. מי שראשון – מזיע ראשון.</p>
   </div>
 
   <div class="weeknav">
@@ -230,20 +260,38 @@ footer{margin-top:30px;text-align:center}
 
   <!-- ===== Rules ===== -->
   <section class="rules">
-    <h3>📜 חוקי הסאונה של אילן</h3>
+    <h3>📜 חוקי סאונה רמת נגב</h3>
     <ol>
       <li>מגבת זה <b>חובה</b>. בלי מגבת – אתה לא בסאונה, אתה בעייה.</li>
       <li>מי שאומר "עוד לא חם" – <b>שופך את הדלי הבא</b>.</li>
       <li>אסור לדבר על האימון. בסאונה מדברים רק על כמה חם.</li>
       <li>ב-<b dir="ltr">19:35</b> המציל מחייך. ב-<b dir="ltr">20:00</b> המציל כבר לא מחייך.</li>
-      <li>מקסימום 4 אנשים. החמישי יושב על הדלי.</li>
-      <li>נרשמת ולא הגעת? טל, דן, אלתי ואיתן <b>יזכרו</b>.</li>
+      <li>4 מקומות פתוחים <b>+ צוות החסות + אילן</b>. לאילן יש מקום שמור, ואף אחד לא יושב עליו. אף פעם. 👑</li>
+      <li>טל, דן, אלתי ואיתן לא צריכים להירשם. הם <b>תמיד</b> שם. אולי הם גרים בסאונה.</li>
+      <li>נרשמת ולא הגעת? צוות החסות <b>יזכור</b>.</li>
     </ol>
     <div class="fact">
       <div class="e" id="factE">🧖</div>
       <p id="factT"></p>
       <button id="factB">עוד אחד</button>
     </div>
+  </section>
+
+  <section class="king">
+    <h3>🏆 מלך הסאונה</h3>
+    <p style="opacity:.85;margin-bottom:10px;font-size:14px">מי נרשם הכי הרבה פעמים בלוח (בלי צוות החסות, הם מחוץ לתחרות)</p>
+    <ol id="kingList"></ol>
+  </section>
+
+  <section class="secret" id="secret">
+    <div class="stamp">סודי ביותר</div>
+    <h3>🕵️ תיק מס׳ <span dir="ltr">007-♨️</span></h3>
+    <div>מאת: <span class="redact">אילן המאמן</span> · אל: צוות החסות בלבד</div>
+    <div style="margin-top:12px">המטרה הסודית:</div>
+    <div class="goal">💧🔥 לגמור לבנות את המים החמים!</div>
+    <div class="pb"><i id="secretBar"></i></div>
+    <div class="pbl" id="secretLbl">התקדמות: מסווג</div>
+    <button id="secretBtn">🔍 מה המצב?</button>
   </section>
 
   <details class="poster">
@@ -271,6 +319,22 @@ const SLOTS = {
   3:{start:"19:35",end:"20:00",cls:"eve"},
   4:{start:"17:40",end:"18:00",cls:"aft"}
 };
+const SPONSORS = ["טל","דן","אלתי","איתן"];
+function waLink(d,n){
+  const s = SLOTS[d.getDay()];
+  const free = MAX - n;
+  const txt = `🔥 סאונה רמת נגב 🔥\nיום ${DAY_NAMES[d.getDay()]} ${fmtShort(d)}, ${s.start}–${s.end}\n${free>0?`נשארו רק ${free} מקומות! 🏃`:"מלא! 🥵"}\nתירשם כאן: ${location.href.split("#")[0]}`;
+  return "https://wa.me/?text=" + encodeURIComponent(txt);
+}
+function renderKing(){
+  const cnt = {};
+  for(const k in byDate) for(const r of byDate[k]){ const n=r.name.trim(); if(SPONSORS.includes(n)) continue; cnt[n]=(cnt[n]||0)+1; }
+  const top = Object.entries(cnt).sort((a,b)=>b[1]-a[1]).slice(0,3);
+  const medals = ["👑","🥈","🥉"];
+  document.getElementById("kingList").innerHTML = top.length
+    ? top.map(([n,c],i)=>`<li><span class="m">${medals[i]}</span>${esc(n)}<span class="c">${c} סאונות</span></li>`).join("")
+    : `<li class="none">עוד אין מלך… הכתר מחכה לך 👀</li>`;
+}
 const DAY_NAMES = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
 const AVATARS = ["🧖","🥵","💦","🔥","🧊","🐻","🦦","🐧"];
 
@@ -367,16 +431,26 @@ function render(){
       </div>
       <div class="heat"><span>${list.length}/${MAX}</span><span class="bar"><i style="width:${list.length/MAX*100}%"></i></span></div>
       <div class="heat" style="padding-top:2px;font-weight:500">${heatLabel(Math.min(list.length,4))}</div>
-      <ul class="names">${lis}</ul>
+      <ul class="names" style="padding-bottom:0">
+        <li class="vip" title="מקום שמור רק לאילן המאמן"><span class="av">👑</span><span class="nm">אילן המאמן<small>מקום שמור רק לו ⭐</small></span></li>
+      </ul>
+      <div class="crew">
+        <div class="crew-t">⭐ צוות החסות – תמיד בפנים ⭐</div>
+        <div class="crew-g">${SPONSORS.map(n=>`<span>${n}</span>`).join("")}</div>
+      </div>
+      <div class="open-t">🎟️ מקומות פתוחים להרשמה:</div>
+      <ul class="names open">${lis}</ul>
       ${past ? `<div class="past-msg">הסאונה הזאת כבר התאדתה 💨</div>`
         : full ? `<div class="full-msg">מלא! תנסה יום אחר, או תביא דלי משלך 🪣</div>`
         : `<form class="add" data-date="${key}">
              <input name="n" maxlength="24" placeholder="השם שלך" value="${esc(savedName)}" autocomplete="name" required>
              <button type="submit">אני בא! 🔥</button>
            </form>`}
+      ${past ? "" : `<a class="share" target="_blank" rel="noopener" href="${waLink(d,list.length)}">📲 תשלח לחבר׳ה בוואטסאפ</a>`}
     </article>`;
   }
   document.getElementById("grid").innerHTML = html;
+  renderKing();
 }
 
 /* ===== Actions ===== */
@@ -518,6 +592,21 @@ document.getElementById("factB").onclick = showFact;
     st.appendChild(s);
   }
 })();
+
+/* ===== Secret mission ===== */
+const SECRET_STATUS = [
+  [12,"התקדמות: 12% · יש צינור. אחד."],
+  [37,"התקדמות: 37% · המים חמים. לפעמים. אם מחכים."],
+  [64,"התקדמות: 64% · הדוד הגיע! עכשיו מחפשים את מי שיודע לחבר אותו"],
+  [88,"התקדמות: 88% · כמעט! נשאר רק… הכל"],
+  [3,"התקדמות: 3% · מישהו לחץ על הכפתור הלא נכון 🙈"]
+];
+let secretI = 0;
+document.getElementById("secretBtn").onclick = ()=>{
+  const [v,t] = SECRET_STATUS[secretI++ % SECRET_STATUS.length];
+  document.getElementById("secretBar").style.width = v+"%";
+  document.getElementById("secretLbl").textContent = t;
+};
 
 /* ===== Boot ===== */
 showFact(); lifeguardMood(); tickClock();
