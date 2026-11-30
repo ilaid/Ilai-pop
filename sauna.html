@@ -181,21 +181,6 @@ body{
 @keyframes svgsteam{0%{opacity:0;transform:translateY(10px) scale(.7)}30%{opacity:.8}100%{opacity:0;transform:translateY(-40px) scale(1.4)}}
 .future .drip{animation:drip 1s infinite linear}
 @keyframes drip{0%{transform:translateY(-6px);opacity:0}30%{opacity:1}100%{transform:translateY(24px);opacity:0}}
-.gallery{margin-top:30px;background:var(--navy);border:4px solid #6aa8ff;border-radius:22px;padding:16px;color:#fff;box-shadow:0 8px 0 #0003}
-.gallery h3{font-weight:900;font-size:24px;color:var(--yellow);margin-bottom:10px}
-.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
-.gal-grid figure{position:relative;background:#fff1;border-radius:14px;overflow:hidden;cursor:zoom-in}
-.gal-grid img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
-.gal-grid figcaption{font-size:13px;font-weight:700;padding:6px 8px}
-.gal-grid .del{position:absolute;top:6px;left:6px;border:none;background:var(--red);color:#fff;border-radius:8px;width:28px;height:28px;font-weight:900;cursor:pointer}
-.gal-empty{opacity:.8;font-weight:500;text-align:center;padding:16px}
-.upload{display:none;margin-top:12px;text-align:center}
-.upload.on{display:block}
-.upload label{display:inline-block;background:var(--yellow);color:#3a2200;font-weight:900;border-radius:999px;padding:10px 18px;cursor:pointer;box-shadow:0 3px 0 #b07600}
-.upload input{display:none}
-.lightbox{position:fixed;inset:0;background:#000d;z-index:70;display:none;align-items:center;justify-content:center;padding:16px;flex-direction:column;gap:10px;color:#fff;font-weight:700}
-.lightbox.on{display:flex}
-.lightbox img{max-width:100%;max-height:85vh;border-radius:12px}
 .full-msg,.past-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px}
 .full-msg{background:#ffe1e1;color:var(--red)}
 .past-msg{background:#eee;color:#777}
@@ -384,14 +369,6 @@ footer{margin-top:30px;text-align:center}
     </svg>
   </section>
 
-  <section class="gallery">
-    <h3>📸 תמונות מהסאונה</h3>
-    <div class="gal-grid" id="galGrid"><div class="gal-empty">טוען תמונות…</div></div>
-    <div class="upload" id="upload">
-      <label>📤 העלאת תמונה (מנהל)<input type="file" id="photoIn" accept="image/*"></label>
-    </div>
-  </section>
-
   <details class="poster">
     <summary>🖼️ לפוסטר המקורי</summary>
     <img src="sauna-poster.jpg" alt="הפוסטר המקורי: אתה מוזמן לסאונה רמת נגב" loading="lazy">
@@ -403,7 +380,6 @@ footer{margin-top:30px;text-align:center}
 </div>
 
 <div class="toast" id="toast"></div>
-<div class="lightbox" id="lightbox"><img alt=""><div></div></div>
 
 <script>
 /* ===== Config ===== */
@@ -574,8 +550,7 @@ function render(){
   }
   document.getElementById("grid").innerHTML = html;
   document.getElementById("adminBar").classList.toggle("on", !!ADMIN_PIN);
-  document.getElementById("upload").classList.toggle("on", !!ADMIN_PIN);
-  renderPhotos();
+
   renderKing();
 }
 
@@ -637,24 +612,6 @@ document.addEventListener("click", async ev=>{
     await load();
     return;
   }
-  const gd = ev.target.closest("[data-pdel]");
-  if(gd){
-    ev.stopPropagation();
-    if(!confirm("למחוק את התמונה?")) return;
-    try{ await rpc("sauna_photo_delete",{p_id:gd.dataset.pdel,p_pin:ADMIN_PIN}); toast("התמונה נמחקה 🗑️"); }
-    catch(e){ toast(errText(e), true); }
-    loadPhotos();
-    return;
-  }
-  const fig = ev.target.closest(".gal-grid figure");
-  if(fig){
-    const lb = document.getElementById("lightbox");
-    lb.querySelector("img").src = fig.querySelector("img").src;
-    lb.querySelector("div").textContent = fig.dataset.cap || "";
-    lb.classList.add("on");
-    return;
-  }
-  if(ev.target.closest("#lightbox")){ document.getElementById("lightbox").classList.remove("on"); return; }
   const cb = ev.target.closest("[data-cancel],[data-restore]");
   if(cb){
     const isCancel = !!cb.dataset.cancel;
@@ -796,53 +753,6 @@ document.querySelector(".clock").addEventListener("click", ()=>{
   if(clockTaps >= 5 && !ADMIN_PIN){ clockTaps = 0; adminLogin(); }
 });
 if(location.hash === "#admin" && !ADMIN_PIN){ history.replaceState(null,"",location.pathname+location.search); setTimeout(adminLogin, 300); }
-
-/* ===== Photos ===== */
-let photos = null;
-async function loadPhotos(){
-  try{ photos = await rpc("sauna_photo_list",{}); }catch(e){ photos = photos || []; }
-  renderPhotos();
-}
-function renderPhotos(){
-  const g = document.getElementById("galGrid");
-  if(photos === null) return;
-  g.innerHTML = photos.length ? photos.map(p=>`
-    <figure data-cap="${esc(p.caption)}">
-      <img src="${p.img.startsWith("data:image/jpeg;base64,") ? p.img : ""}" alt="${esc(p.caption||"תמונה מהסאונה")}" loading="lazy">
-      ${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}
-      ${ADMIN_PIN ? `<button class="del" data-pdel="${p.id}" title="מחק">✕</button>` : ""}
-    </figure>`).join("")
-    : `<div class="gal-empty">עוד אין תמונות… הסאונה מתביישת 🙈</div>`;
-}
-function shrinkImage(file, max=1100, q=0.72){
-  return new Promise((res,rej)=>{
-    const url = URL.createObjectURL(file), img = new Image();
-    img.onload = ()=>{
-      let {width:w,height:h} = img; const k = Math.min(1, max/Math.max(w,h));
-      const c = document.createElement("canvas"); c.width = Math.round(w*k); c.height = Math.round(h*k);
-      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
-      URL.revokeObjectURL(url);
-      let data = c.toDataURL("image/jpeg", q);
-      if(data.length > 690000) data = c.toDataURL("image/jpeg", 0.5);
-      data.length > 690000 ? rej(new Error("התמונה גדולה מדי")) : res(data);
-    };
-    img.onerror = ()=>rej(new Error("לא הצלחתי לקרוא את התמונה"));
-    img.src = url;
-  });
-}
-document.getElementById("photoIn").addEventListener("change", async ev=>{
-  const f = ev.target.files[0]; ev.target.value = "";
-  if(!f || !ADMIN_PIN) return;
-  const cap = prompt("כיתוב לתמונה (לא חובה):", "") ?? "";
-  toast("מעלה תמונה… 📤");
-  try{
-    const data = await shrinkImage(f);
-    await rpc("sauna_photo_add",{p_img:data,p_caption:cap,p_pin:ADMIN_PIN});
-    toast("התמונה עלתה! 📸");
-  }catch(e){ toast(e.message && !e.code ? e.message : errText(e), true); }
-  loadPhotos();
-});
-loadPhotos();
 
 /* ===== Secret mission ===== */
 const SECRET_STATUS = [
