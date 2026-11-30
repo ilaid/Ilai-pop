@@ -163,6 +163,39 @@ body{
 .admin-bar{position:sticky;top:0;z-index:40;background:var(--red2);color:#fff;font-weight:800;text-align:center;padding:8px 12px;border-bottom:3px solid var(--yellow);display:none}
 .admin-bar.on{display:block}
 .admin-bar button{margin-inline-start:10px;background:#fff;color:var(--red2);border:none;border-radius:999px;padding:4px 12px;font-family:inherit;font-weight:800;cursor:pointer}
+.coach{margin:6px 0 0;display:flex;gap:6px}
+.coach button{flex:1;border:2px solid #d9c59f;background:#fff;border-radius:10px;padding:5px 4px;font-family:inherit;font-weight:800;font-size:13px;cursor:pointer;color:#5a3300}
+.coach button.on.yes{background:var(--ok);border-color:var(--ok);color:#fff}
+.coach button.on.no{background:var(--red);border-color:var(--red);color:#fff}
+.names li.vip{flex-wrap:wrap}
+.names li.vip .st{flex-basis:100%;text-align:center;font-weight:900;font-size:13px;border-radius:999px;padding:3px 8px;background:#fff;white-space:nowrap}
+.names li.vip .st.yes{background:var(--ok);color:#fff}
+.names li.vip .st.no{background:var(--red);color:#fff}
+.names li.vip .coach{flex-basis:100%}
+.future{margin-top:30px;background:var(--cream);border:4px solid var(--yellow2);border-radius:22px;padding:16px;box-shadow:0 8px 0 #0003;text-align:center}
+.future h3{font-weight:900;font-size:24px;color:var(--red2)}
+.future p{font-weight:500;color:var(--muted);margin:4px 0 10px}
+.future svg{direction:ltr;width:100%;height:auto;border-radius:16px;display:block}
+.future .stm{animation:svgsteam 4s infinite ease-in;transform-box:fill-box;transform-origin:center}
+.future .stm:nth-of-type(2){animation-delay:1.3s}.future .stm:nth-of-type(3){animation-delay:2.6s}
+@keyframes svgsteam{0%{opacity:0;transform:translateY(10px) scale(.7)}30%{opacity:.8}100%{opacity:0;transform:translateY(-40px) scale(1.4)}}
+.future .drip{animation:drip 1s infinite linear}
+@keyframes drip{0%{transform:translateY(-6px);opacity:0}30%{opacity:1}100%{transform:translateY(24px);opacity:0}}
+.gallery{margin-top:30px;background:var(--navy);border:4px solid #6aa8ff;border-radius:22px;padding:16px;color:#fff;box-shadow:0 8px 0 #0003}
+.gallery h3{font-weight:900;font-size:24px;color:var(--yellow);margin-bottom:10px}
+.gal-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.gal-grid figure{position:relative;background:#fff1;border-radius:14px;overflow:hidden;cursor:zoom-in}
+.gal-grid img{display:block;width:100%;aspect-ratio:1;object-fit:cover}
+.gal-grid figcaption{font-size:13px;font-weight:700;padding:6px 8px}
+.gal-grid .del{position:absolute;top:6px;left:6px;border:none;background:var(--red);color:#fff;border-radius:8px;width:28px;height:28px;font-weight:900;cursor:pointer}
+.gal-empty{opacity:.8;font-weight:500;text-align:center;padding:16px}
+.upload{display:none;margin-top:12px;text-align:center}
+.upload.on{display:block}
+.upload label{display:inline-block;background:var(--yellow);color:#3a2200;font-weight:900;border-radius:999px;padding:10px 18px;cursor:pointer;box-shadow:0 3px 0 #b07600}
+.upload input{display:none}
+.lightbox{position:fixed;inset:0;background:#000d;z-index:70;display:none;align-items:center;justify-content:center;padding:16px;flex-direction:column;gap:10px;color:#fff;font-weight:700}
+.lightbox.on{display:flex}
+.lightbox img{max-width:100%;max-height:85vh;border-radius:12px}
 .full-msg,.past-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px}
 .full-msg{background:#ffe1e1;color:var(--red)}
 .past-msg{background:#eee;color:#777}
@@ -304,6 +337,61 @@ footer{margin-top:30px;text-align:center}
     <button id="secretBtn">🔍 מה המצב?</button>
   </section>
 
+  <section class="future">
+    <h3>🔮 ככה הסאונה תיראה בעתיד</h3>
+    <p>אחרי שנגמור את המים החמים (ראו תיק סודי למעלה 🤫)</p>
+    <svg viewBox="0 0 600 340" role="img" aria-label="ציור של הסאונה העתידית: בקתת עץ, ג׳קוזי עם מים חמים, מקלחת חמה ושמש של הנגב">
+      <defs>
+        <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb347"/><stop offset="1" stop-color="#ffe7b0"/></linearGradient>
+        <linearGradient id="sand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9b872"/><stop offset="1" stop-color="#c98d45"/></linearGradient>
+        <linearGradient id="wood" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#b8783c"/><stop offset="1" stop-color="#7d4f24"/></linearGradient>
+        <linearGradient id="hot" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5cc8ff"/><stop offset="1" stop-color="#0a6fd6"/></linearGradient>
+        <pattern id="planks" width="600" height="18" patternUnits="userSpaceOnUse"><rect width="600" height="18" fill="url(#wood)"/><rect y="16" width="600" height="2" fill="#5e3a17"/></pattern>
+      </defs>
+      <rect width="600" height="340" fill="url(#sky)"/>
+      <circle cx="520" cy="62" r="36" fill="#ffd21f"/><circle cx="520" cy="62" r="48" fill="#ffd21f" opacity=".25"/>
+      <path d="M0 230 Q120 200 240 222 T480 214 T600 220 V340 H0Z" fill="url(#sand)"/>
+      <!-- cactus -->
+      <g fill="#3f8f3a"><rect x="40" y="178" width="18" height="70" rx="9"/><rect x="24" y="196" width="12" height="30" rx="6"/><rect x="62" y="186" width="12" height="28" rx="6"/></g>
+      <!-- cabin -->
+      <polygon points="150,120 290,60 430,120" fill="#8f0e13"/><polygon points="150,120 290,60 430,120" fill="none" stroke="#5c070a" stroke-width="4"/>
+      <rect x="168" y="120" width="244" height="130" fill="url(#planks)" stroke="#3d250e" stroke-width="4"/>
+      <rect x="350" y="58" width="22" height="46" fill="#5e3a17"/>
+      <g fill="#fff"><circle class="stm" cx="361" cy="44" r="12" opacity=".7"/><circle class="stm" cx="368" cy="30" r="14" opacity=".6"/><circle class="stm" cx="356" cy="18" r="10" opacity=".5"/></g>
+      <rect x="262" y="160" width="56" height="90" rx="6" fill="#5e3a17" stroke="#3d250e" stroke-width="4"/>
+      <rect x="274" y="172" width="32" height="24" rx="4" fill="#ffcf7a"/>
+      <circle cx="308" cy="208" r="4" fill="#ffd21f"/>
+      <rect x="190" y="150" width="50" height="38" rx="4" fill="#ffcf7a" stroke="#3d250e" stroke-width="4"/>
+      <rect x="196" y="98" width="188" height="28" rx="6" fill="#0b1f4d" stroke="#ffd21f" stroke-width="3"/>
+      <text x="290" y="118" text-anchor="middle" font-family="Rubik,sans-serif" font-weight="900" font-size="17" fill="#ffd21f">סאונה רמת נגב 2.0</text>
+      <!-- thermometer -->
+      <rect x="352" y="150" width="14" height="70" rx="7" fill="#fff" stroke="#333" stroke-width="2"/><rect x="356" y="160" width="6" height="56" rx="3" fill="#e2262d"/><circle cx="359" cy="222" r="10" fill="#e2262d" stroke="#333" stroke-width="2"/>
+      <text x="380" y="168" font-family="Rubik,sans-serif" font-weight="900" font-size="14" fill="#8f0e13">100°</text>
+      <!-- hot tub -->
+      <ellipse cx="500" cy="262" rx="76" ry="22" fill="#5e3a17"/>
+      <rect x="424" y="232" width="152" height="32" fill="url(#planks)" stroke="#3d250e" stroke-width="3"/>
+      <ellipse cx="500" cy="232" rx="76" ry="16" fill="url(#hot)" stroke="#3d250e" stroke-width="3"/>
+      <g fill="#fff"><circle class="stm" cx="470" cy="218" r="10" opacity=".7"/><circle class="stm" cx="502" cy="212" r="12" opacity=".6"/><circle class="stm" cx="532" cy="218" r="10" opacity=".6"/></g>
+      <text x="500" y="292" text-anchor="middle" font-family="Rubik,sans-serif" font-weight="900" font-size="15" fill="#0b1f4d">ג׳קוזי חם 🔥</text>
+      <!-- shower -->
+      <rect x="98" y="150" width="6" height="100" fill="#888"/><path d="M104 150 H128 V162" fill="none" stroke="#888" stroke-width="6"/>
+      <rect x="116" y="160" width="24" height="8" rx="3" fill="#666"/>
+      <g fill="#1aa3ff"><rect class="drip" x="120" y="172" width="3" height="10" rx="1.5"/><rect class="drip" x="127" y="172" width="3" height="10" rx="1.5" style="animation-delay:.3s"/><rect class="drip" x="134" y="172" width="3" height="10" rx="1.5" style="animation-delay:.6s"/></g>
+      <text x="118" y="268" text-anchor="middle" font-family="Rubik,sans-serif" font-weight="900" font-size="13" fill="#8f0e13">מים חמים!</text>
+      <!-- bucket -->
+      <path d="M200 256 L206 236 H234 L240 256Z" fill="#a26a34" stroke="#3d250e" stroke-width="3"/>
+      <text x="300" y="320" text-anchor="middle" font-family="Rubik,sans-serif" font-weight="700" font-size="14" fill="#3d250e">* הציור להמחשה בלבד. המציל עדיין יבקש לצאת ב-19:35</text>
+    </svg>
+  </section>
+
+  <section class="gallery">
+    <h3>📸 תמונות מהסאונה</h3>
+    <div class="gal-grid" id="galGrid"><div class="gal-empty">טוען תמונות…</div></div>
+    <div class="upload" id="upload">
+      <label>📤 העלאת תמונה (מנהל)<input type="file" id="photoIn" accept="image/*"></label>
+    </div>
+  </section>
+
   <details class="poster">
     <summary>🖼️ לפוסטר המקורי</summary>
     <img src="sauna-poster.jpg" alt="הפוסטר המקורי: אתה מוזמן לסאונה רמת נגב" loading="lazy">
@@ -315,6 +403,7 @@ footer{margin-top:30px;text-align:center}
 </div>
 
 <div class="toast" id="toast"></div>
+<div class="lightbox" id="lightbox"><img alt=""><div></div></div>
 
 <script>
 /* ===== Config ===== */
@@ -386,6 +475,7 @@ let week = 0;
 let byDate = {};   // iso -> [{id,name,mine}]
 let busy = false;
 let cancelled = {}; // iso -> reason
+let coach = {};     // iso -> "yes" | "no"
 let ADMIN_PIN = lsGet("sauna_pin");
 
 async function load(){
@@ -395,6 +485,10 @@ async function load(){
       rpc("sauna_list",{p_from:from,p_to:to,p_token:TOKEN}),
       rpc("sauna_cancelled",{p_from:from,p_to:to})
     ]);
+    try{
+      const cs = await rpc("sauna_coach_list",{p_from:from,p_to:to});
+      coach = {}; for(const c of cs) coach[c.slot_date] = c.status;
+    }catch(e){}
     cancelled = {};
     for(const c of canc) cancelled[c.slot_date] = c.reason;
     byDate = {};
@@ -451,7 +545,13 @@ function render(){
       <div class="heat"><span>${list.length}/${MAX}</span><span class="bar"><i style="width:${list.length/MAX*100}%"></i></span></div>
       <div class="heat" style="padding-top:2px;font-weight:500">${heatLabel(Math.min(list.length,4))}</div>
       <ul class="names" style="padding-bottom:0">
-        <li class="vip" title="מקום שמור רק לאילן המאמן"><span class="av">👑</span><span class="nm">אילן המאמן<small>מקום שמור רק לו ⭐</small></span></li>
+        <li class="vip" title="מקום שמור רק לאילן המאמן"><span class="av">👑</span><span class="nm">אילן המאמן<small>מקום שמור רק לו ⭐</small></span>
+          <span class="st ${coach[key]||""}">${coach[key]==="yes"?"✅ מגיע!":coach[key]==="no"?"❌ לא מגיע":"❓ עוד לא אישר"}</span>
+          ${past||canc ? "" : `<div class="coach">
+            <button class="yes ${coach[key]==="yes"?"on":""}" data-coach="${key}" data-st="yes">✅ מגיע</button>
+            <button class="no ${coach[key]==="no"?"on":""}" data-coach="${key}" data-st="no">❌ לא מגיע</button>
+          </div>`}
+        </li>
       </ul>
       <div class="crew">
         <div class="crew-t">⭐ צוות החסות – תמיד בפנים ⭐</div>
@@ -474,6 +574,8 @@ function render(){
   }
   document.getElementById("grid").innerHTML = html;
   document.getElementById("adminBar").classList.toggle("on", !!ADMIN_PIN);
+  document.getElementById("upload").classList.toggle("on", !!ADMIN_PIN);
+  renderPhotos();
   renderKing();
 }
 
@@ -524,6 +626,35 @@ document.addEventListener("click", async ev=>{
     await load();
     return;
   }
+  const cc = ev.target.closest("[data-coach]");
+  if(cc){
+    const date = cc.dataset.coach;
+    const st = coach[date] === cc.dataset.st ? "" : cc.dataset.st; // press again = undo
+    try{
+      await rpc("sauna_coach_set",{p_date:date,p_status:st});
+      toast(st==="yes" ? "אילן מגיע! כולם ליישר קו 💪" : st==="no" ? "אילן לא מגיע… העכברים חוגגים 🐭" : "בוטל האישור של אילן");
+    }catch(e){ toast(errText(e), true); }
+    await load();
+    return;
+  }
+  const gd = ev.target.closest("[data-pdel]");
+  if(gd){
+    ev.stopPropagation();
+    if(!confirm("למחוק את התמונה?")) return;
+    try{ await rpc("sauna_photo_delete",{p_id:gd.dataset.pdel,p_pin:ADMIN_PIN}); toast("התמונה נמחקה 🗑️"); }
+    catch(e){ toast(errText(e), true); }
+    loadPhotos();
+    return;
+  }
+  const fig = ev.target.closest(".gal-grid figure");
+  if(fig){
+    const lb = document.getElementById("lightbox");
+    lb.querySelector("img").src = fig.querySelector("img").src;
+    lb.querySelector("div").textContent = fig.dataset.cap || "";
+    lb.classList.add("on");
+    return;
+  }
+  if(ev.target.closest("#lightbox")){ document.getElementById("lightbox").classList.remove("on"); return; }
   const cb = ev.target.closest("[data-cancel],[data-restore]");
   if(cb){
     const isCancel = !!cb.dataset.cancel;
@@ -665,6 +796,53 @@ document.querySelector(".clock").addEventListener("click", ()=>{
   if(clockTaps >= 5 && !ADMIN_PIN){ clockTaps = 0; adminLogin(); }
 });
 if(location.hash === "#admin" && !ADMIN_PIN){ history.replaceState(null,"",location.pathname+location.search); setTimeout(adminLogin, 300); }
+
+/* ===== Photos ===== */
+let photos = null;
+async function loadPhotos(){
+  try{ photos = await rpc("sauna_photo_list",{}); }catch(e){ photos = photos || []; }
+  renderPhotos();
+}
+function renderPhotos(){
+  const g = document.getElementById("galGrid");
+  if(photos === null) return;
+  g.innerHTML = photos.length ? photos.map(p=>`
+    <figure data-cap="${esc(p.caption)}">
+      <img src="${p.img.startsWith("data:image/jpeg;base64,") ? p.img : ""}" alt="${esc(p.caption||"תמונה מהסאונה")}" loading="lazy">
+      ${p.caption ? `<figcaption>${esc(p.caption)}</figcaption>` : ""}
+      ${ADMIN_PIN ? `<button class="del" data-pdel="${p.id}" title="מחק">✕</button>` : ""}
+    </figure>`).join("")
+    : `<div class="gal-empty">עוד אין תמונות… הסאונה מתביישת 🙈</div>`;
+}
+function shrinkImage(file, max=1100, q=0.72){
+  return new Promise((res,rej)=>{
+    const url = URL.createObjectURL(file), img = new Image();
+    img.onload = ()=>{
+      let {width:w,height:h} = img; const k = Math.min(1, max/Math.max(w,h));
+      const c = document.createElement("canvas"); c.width = Math.round(w*k); c.height = Math.round(h*k);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      URL.revokeObjectURL(url);
+      let data = c.toDataURL("image/jpeg", q);
+      if(data.length > 690000) data = c.toDataURL("image/jpeg", 0.5);
+      data.length > 690000 ? rej(new Error("התמונה גדולה מדי")) : res(data);
+    };
+    img.onerror = ()=>rej(new Error("לא הצלחתי לקרוא את התמונה"));
+    img.src = url;
+  });
+}
+document.getElementById("photoIn").addEventListener("change", async ev=>{
+  const f = ev.target.files[0]; ev.target.value = "";
+  if(!f || !ADMIN_PIN) return;
+  const cap = prompt("כיתוב לתמונה (לא חובה):", "") ?? "";
+  toast("מעלה תמונה… 📤");
+  try{
+    const data = await shrinkImage(f);
+    await rpc("sauna_photo_add",{p_img:data,p_caption:cap,p_pin:ADMIN_PIN});
+    toast("התמונה עלתה! 📸");
+  }catch(e){ toast(e.message && !e.code ? e.message : errText(e), true); }
+  loadPhotos();
+});
+loadPhotos();
 
 /* ===== Secret mission ===== */
 const SECRET_STATUS = [
