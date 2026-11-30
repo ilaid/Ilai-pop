@@ -355,6 +355,13 @@ f_trim(array<Gap> a) =>
 f_slotName(int kind, int a) =>
     kind == 0 ? (a == 0 ? nm1 : a == 1 ? nm2 : nm3) : (a == 0 ? nm3 : nm4)
 
+// השוואות עם סובלנות קטנה — עומק שהוא בדיוק הרמה (מחירי טיק) לא ייפול על עיגול
+EPS = 0.000001
+f_gt(float a, float t) => a > t + EPS
+f_ge(float a, float t) => a >= t - EPS
+f_lt(float a, float t) => a < t - EPS
+f_le(float a, float t) => a <= t + EPS
+
 method depthOf(Gap g, int a) =>
     float top = a == 0 ? g.aTop : a == 1 ? g.bTop : g.cTop
     float bot = a == 0 ? g.aBot : a == 1 ? g.bBot : g.cBot
@@ -387,13 +394,15 @@ method lagIdx(Gap g) =>
                 worst := a
     worst
 
+// F2 / F3 תקפים גם כשהמפגר נגע בדיוק ברמה (CE / הקצה) והמוביל עבר אותה.
+// F1 — המוביל נכנס, המפגר לכל היותר נגע בקצה.
 f_degree(float dLead, float dLag) =>
     int deg = 0
-    if dLead >= 1.0 and dLag < 1.0
+    if (f_ge(dLead, 1.0) and f_lt(dLag, 1.0)) or (f_gt(dLead, 1.0) and f_le(dLag, 1.0))
         deg := 3
-    else if dLead >= 0.5 and dLag < 0.5
+    else if (f_ge(dLead, 0.5) and f_lt(dLag, 0.5)) or (f_gt(dLead, 0.5) and f_le(dLag, 0.5))
         deg := 2
-    else if dLead > 0.0 and dLag <= 0.0
+    else if f_gt(dLead, 0.0) and f_le(dLag, 0.0)
         deg := 1
     deg
 
@@ -528,7 +537,8 @@ method caught(Gap g) =>
     int  li = g.lagIdx()
     if g.fDeg > 0 and li >= 0
         float d = g.depthOf(li)
-        c := not na(d) and (g.fDeg == 3 ? d >= 1.0 : g.fDeg == 2 ? d >= 0.5 : d > 0.0)
+        // המפגר מיישר קו רק כשהוא עובר את הרמה. נגיעה מדויקת בה (CE / הקצה) — לא מבטלת
+        c := not na(d) and (g.fDeg == 3 ? f_gt(d, 1.0) : g.fDeg == 2 ? f_gt(d, 0.5) : f_gt(d, 0.0))
     c
 
 // רישום: true כשנרשמה שבירה או עלתה דרגה. ברגע שהמפגר מיישר קו — אין שבירה.
@@ -1671,9 +1681,16 @@ type Cand
 
 // PSP שנלקח על נכס הגרף (גם בשבירת זוג): הקצה של נר הסווינג כבר נחצה בסגירה,
 // או שהנר שעוד לא נסגר עבר אותו
+// וגם: שני המכריעים כבר לקחו את הקצה שלהם בנר שעוד לא נסגר — אין סווינג באף נכס,
+// ה-PSP כבר לא קיים (לא מחכים לסגירה).
 f_pspGone(Eng e, PBrk b) =>
     bool ownR = pspRule == "הנכס של הגרף" and cA >= 0
-    ownR and (na(b.own) or (wickKill and (b.dir == -1 ? array.get(e.rH, cA) > b.own : array.get(e.rL, cA) < b.own)))
+    int  aN   = b.pair ? 2 : 0
+    int  aE   = b.pair ? 3 : 1
+    float rN  = b.dir == -1 ? array.get(e.rH, aN) : array.get(e.rL, aN)
+    float rE  = b.dir == -1 ? array.get(e.rH, aE) : array.get(e.rL, aE)
+    bool both = f_taken(b.nq, b.dir, rN, rN) and f_taken(b.es, b.dir, rE, rE)
+    both or (ownR and (na(b.own) or (wickKill and (b.dir == -1 ? array.get(e.rH, cA) > b.own : array.get(e.rL, cA) < b.own))))
 
 // מיכל המנוע עדיין חי (מתחת לגרף — תמיד: הוא כבר צעד עד תת-הנר האחרון)
 f_live(Eng e) => e.started and (e.cls < tfClass or e.lifeId == f_lifeOf(e.cls, time))
