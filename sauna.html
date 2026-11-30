@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>סאונה רמת נגב – הרשמה</title>
-<meta name="description" content="אילן המאמן מזמין אותך לסאונה ברמת נגב – הרשמה לפי תאריכים, עד 4 אנשים בכל פעם">
+<meta name="description" content="סאונה רמת נגב – הרשמה לפי תאריכים, עד 4 אנשים בכל פעם">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800;900&display=swap" rel="stylesheet">
@@ -153,6 +153,16 @@ body{
 .add input:focus{border-color:var(--blue)}
 .add button{border:none;border-radius:12px;padding:10px 14px;font-family:inherit;font-weight:900;font-size:16px;cursor:pointer;color:#3a2200;background:var(--yellow);box-shadow:0 3px 0 #b07600;white-space:nowrap}
 .add button:disabled{opacity:.5;cursor:wait}
+.card.cancelled{border-color:var(--red);box-shadow:0 0 0 4px #ff9a9a,0 14px 30px #0004}
+.card.cancelled .names,.card.cancelled .crew,.card.cancelled .heat,.card.cancelled .open-t{opacity:.45;filter:grayscale(.8)}
+.cancel-msg{margin:10px 14px 0;text-align:center;font-weight:900;border-radius:12px;padding:12px 10px;background:repeating-linear-gradient(45deg,#ffd21f 0 14px,#1b1b1b 14px 28px);}
+.cancel-msg span{display:inline-block;background:#fff;border-radius:10px;padding:6px 10px;color:var(--red2)}
+.cancel-msg small{display:block;font-weight:700;color:#333;margin-top:2px}
+.admin-btn{display:block;width:calc(100% - 28px);margin:0 14px 14px;border:2px dashed var(--red);background:#fff;color:var(--red2);border-radius:12px;padding:8px;font-family:inherit;font-weight:800;font-size:14px;cursor:pointer}
+.admin-btn.restore{border-color:var(--ok);color:var(--ok)}
+.admin-bar{position:sticky;top:0;z-index:40;background:var(--red2);color:#fff;font-weight:800;text-align:center;padding:8px 12px;border-bottom:3px solid var(--yellow);display:none}
+.admin-bar.on{display:block}
+.admin-bar button{margin-inline-start:10px;background:#fff;color:var(--red2);border:none;border-radius:999px;padding:4px 12px;font-family:inherit;font-weight:800;cursor:pointer}
 .full-msg,.past-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px}
 .full-msg{background:#ffe1e1;color:var(--red)}
 .past-msg{background:#eee;color:#777}
@@ -192,6 +202,7 @@ footer{margin-top:30px;text-align:center}
 </style>
 </head>
 <body>
+<div class="admin-bar" id="adminBar">🛠️ מצב מנהל – אתה יכול לבטל סאונות <button id="adminOut">יציאה</button></div>
 <div class="wrap">
 
   <!-- ===== Banner ===== -->
@@ -201,7 +212,6 @@ footer{margin-top:30px;text-align:center}
     <div class="bucket" aria-hidden="true">🪣</div>
 
     <div class="plank navy top-sponsor"><span class="h4 t-white">⭐ בחסות <span class="t-yellow">טל דן אלתי ואיתן</span> ⭐</span></div><br>
-    <div class="plank wood"><div class="h1 t-yellow">אילן המאמן</div></div><br>
     <div class="plank blue">
       <div class="h2 t-white">אתה מוזמן לסאונה</div>
       <div class="h2 t-yellow">רמת נגב</div>
@@ -296,7 +306,7 @@ footer{margin-top:30px;text-align:center}
 
   <details class="poster">
     <summary>🖼️ לפוסטר המקורי</summary>
-    <img src="sauna-poster.jpg" alt="הפוסטר המקורי: אילן המאמן – אתה מוזמן לסאונה רמת נגב" loading="lazy">
+    <img src="sauna-poster.jpg" alt="הפוסטר המקורי: אתה מוזמן לסאונה רמת נגב" loading="lazy">
   </details>
 
   <footer>
@@ -375,11 +385,18 @@ async function rpc(fn, body){
 let week = 0;
 let byDate = {};   // iso -> [{id,name,mine}]
 let busy = false;
+let cancelled = {}; // iso -> reason
+let ADMIN_PIN = lsGet("sauna_pin");
 
 async function load(){
   const from = iso(weekStart), to = iso(addDays(weekStart, WEEKS*7-1));
   try{
-    const rows = await rpc("sauna_list",{p_from:from,p_to:to,p_token:TOKEN});
+    const [rows, canc] = await Promise.all([
+      rpc("sauna_list",{p_from:from,p_to:to,p_token:TOKEN}),
+      rpc("sauna_cancelled",{p_from:from,p_to:to})
+    ]);
+    cancelled = {};
+    for(const c of canc) cancelled[c.slot_date] = c.reason;
     byDate = {};
     for(const r of rows){ (byDate[r.slot_date] ||= []).push(r); }
     document.getElementById("errBox").innerHTML = "";
@@ -416,19 +433,21 @@ function render(){
     const past = slotEnd(d) < now;
     const isToday = +d === +t0;
     const full = list.length >= MAX;
+    const canc = cancelled[key];
     let lis = list.map(r=>`
       <li class="${r.mine?"mine":""}">
         <span class="av">${avatarFor(r.name)}</span>
         <span class="nm">${esc(r.name)}</span>
-        ${r.mine && !past ? `<button class="x" data-del="${r.id}" data-name="${esc(r.name)}" title="הסר">✕</button>`:""}
+        ${r.mine && !past && !canc ? `<button class="x" data-del="${r.id}" data-name="${esc(r.name)}" title="הסר">✕</button>`:""}
       </li>`).join("");
     for(let k=list.length;k<MAX;k++) lis += `<li class="empty">${past?"—":"מקום פנוי 🪑"}</li>`;
     html += `
-    <article class="card ${past?"past":""} ${isToday?"today":""}">
+    <article class="card ${past?"past":""} ${isToday?"today":""} ${canc?"cancelled":""}">
       <div class="card-h ${s.cls}">
         <div><div class="day">${DAY_NAMES[d.getDay()]}${isToday?" · היום!":""}</div><div class="date">${fmtShort(d)}</div></div>
         <div class="tm">${s.start}–${s.end}</div>
       </div>
+      ${canc ? `<div class="cancel-msg"><span>🛠️ אין סאונה ${isToday?"היום":"ביום הזה"}!<small>${esc(canc)}</small></span></div>` : ""}
       <div class="heat"><span>${list.length}/${MAX}</span><span class="bar"><i style="width:${list.length/MAX*100}%"></i></span></div>
       <div class="heat" style="padding-top:2px;font-weight:500">${heatLabel(Math.min(list.length,4))}</div>
       <ul class="names" style="padding-bottom:0">
@@ -441,15 +460,20 @@ function render(){
       <div class="open-t">🎟️ מקומות פתוחים להרשמה:</div>
       <ul class="names open">${lis}</ul>
       ${past ? `<div class="past-msg">הסאונה הזאת כבר התאדתה 💨</div>`
+        : canc ? `<div class="full-msg" style="margin-top:10px">הסאונה מבוטלת, ההרשמה סגורה 😢 נתראה בפעם הבאה!</div>`
         : full ? `<div class="full-msg">מלא! תנסה יום אחר, או תביא דלי משלך 🪣</div>`
         : `<form class="add" data-date="${key}">
              <input name="n" maxlength="24" placeholder="השם שלך" value="${esc(savedName)}" autocomplete="name" required>
              <button type="submit">אני בא! 🔥</button>
            </form>`}
-      ${past ? "" : `<a class="share" target="_blank" rel="noopener" href="${waLink(d,list.length)}">📲 תשלח לחבר׳ה בוואטסאפ</a>`}
+      ${past || canc ? "" : `<a class="share" target="_blank" rel="noopener" href="${waLink(d,list.length)}">📲 תשלח לחבר׳ה בוואטסאפ</a>`}
+      ${ADMIN_PIN && !past ? (canc
+          ? `<button class="admin-btn restore" data-restore="${key}">✅ להחזיר את הסאונה</button>`
+          : `<button class="admin-btn" data-cancel="${key}">🛠️ אין סאונה (תקלה)</button>`) : ""}
     </article>`;
   }
   document.getElementById("grid").innerHTML = html;
+  document.getElementById("adminBar").classList.toggle("on", !!ADMIN_PIN);
   renderKing();
 }
 
@@ -466,7 +490,9 @@ const ERRS = {
   DUPLICATE:"השם הזה כבר רשום ביום הזה 👀",
   BAD_NAME:"שם בין 1 ל-24 תווים, בבקשה",
   BAD_DAY:"אין סאונה ביום הזה 🙃",
-  OUT_OF_RANGE:"התאריך הזה מחוץ לטווח ההרשמה"
+  OUT_OF_RANGE:"התאריך הזה מחוץ לטווח ההרשמה",
+  CANCELLED:"הסאונה ביום הזה בוטלה 🛠️",
+  BAD_PIN:"קוד מנהל שגוי 🔒"
 };
 function errText(e){for(const k in ERRS) if((e.message||"").includes(k)) return ERRS[k]; return "משהו השתבש 🥶 נסו שוב";}
 
@@ -495,6 +521,25 @@ document.addEventListener("click", async ev=>{
       const ok = await rpc("sauna_remove",{p_id:del.dataset.del,p_token:TOKEN});
       toast(ok ? "הוסרת. נתראה בסאונה הבאה 👋" : "אפשר להסיר רק מהמכשיר שנרשמת ממנו", !ok);
     }catch(e){ toast(errText(e), true); }
+    await load();
+    return;
+  }
+  const cb = ev.target.closest("[data-cancel],[data-restore]");
+  if(cb){
+    const isCancel = !!cb.dataset.cancel;
+    const date = cb.dataset.cancel || cb.dataset.restore;
+    let reason = "";
+    if(isCancel){
+      reason = prompt("למה אין סאונה? (זה יופיע לכולם)", "תקלה 🛠️");
+      if(reason === null) return;
+    } else if(!confirm("להחזיר את הסאונה ביום הזה?")) return;
+    try{
+      await rpc("sauna_set_cancel",{p_date:date,p_cancel:isCancel,p_reason:reason,p_pin:ADMIN_PIN});
+      toast(isCancel ? "הסאונה בוטלה. כולם יראו את זה 🛠️" : "הסאונה חזרה! 🔥");
+    }catch(e){
+      toast(errText(e), true);
+      if((e.message||"").includes("BAD_PIN")) adminLogout();
+    }
     await load();
     return;
   }
@@ -536,6 +581,10 @@ function updateCountdown(){
   if(!next){el.textContent=""; return;}
   const st = slotStart(next), en = slotEnd(next);
   const cnt = (byDate[iso(next)]||[]).length;
+  if(cancelled[iso(next)]){
+    el.innerHTML = `🛠️ הסאונה הקרובה (${DAY_NAMES[next.getDay()]} ${fmtShort(next)}) <strong>בוטלה</strong>: ${esc(cancelled[iso(next)])}`;
+    return;
+  }
   if(now >= st){
     const m = Math.ceil((en-now)/60000);
     el.innerHTML = `🔥 הסאונה פועלת עכשיו! עוד <strong>${m}</strong> דק׳ עד שהמציל מעיף את כולם`;
@@ -592,6 +641,30 @@ document.getElementById("factB").onclick = showFact;
     st.appendChild(s);
   }
 })();
+
+/* ===== Admin (main phone only) ===== */
+async function adminLogin(){
+  const pin = prompt("קוד מנהל:");
+  if(!pin) return;
+  try{
+    if(await rpc("sauna_admin_check",{p_pin:pin})){
+      ADMIN_PIN = pin; lsSet("sauna_pin", pin);
+      toast("מצב מנהל פעיל בטלפון הזה 🛠️");
+      render();
+    } else toast("קוד שגוי 🔒", true);
+  }catch(e){ toast(errText(e), true); }
+}
+function adminLogout(){
+  ADMIN_PIN = null; try{localStorage.removeItem("sauna_pin")}catch(e){}
+  render();
+}
+document.getElementById("adminOut").onclick = ()=>{ adminLogout(); toast("יצאת ממצב מנהל"); };
+let clockTaps = 0, clockT;
+document.querySelector(".clock").addEventListener("click", ()=>{
+  clockTaps++; clearTimeout(clockT); clockT = setTimeout(()=>clockTaps=0, 1500);
+  if(clockTaps >= 5 && !ADMIN_PIN){ clockTaps = 0; adminLogin(); }
+});
+if(location.hash === "#admin" && !ADMIN_PIN){ history.replaceState(null,"",location.pathname+location.search); setTimeout(adminLogin, 300); }
 
 /* ===== Secret mission ===== */
 const SECRET_STATUS = [
