@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>סאונה רמת נגב – הרשמה</title>
+<meta name="description" content="אילן המאמן מזמין אותך לסאונה ברמת נגב – הרשמה לפי תאריכים, עד 4 אנשים בכל פעם">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800;900&display=swap" rel="stylesheet">
+<style>
+:root{
+  --wood1:#8a5a2b; --wood2:#5e3a17; --wood3:#3d250e;
+  --blue:#1546a8; --blue2:#0d2f78; --navy:#0b1f4d;
+  --red:#c8161d; --red2:#8f0e13;
+  --yellow:#ffd21f; --yellow2:#f5a400;
+  --water:#1aa3ff; --water2:#0a6fd6;
+  --cream:#fff7e6; --ink:#1b1b1b;
+  --ok:#17a34a; --muted:#6b5a45;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{overflow-x:hidden}
+body{
+  font-family:'Rubik',system-ui,sans-serif;color:var(--ink);
+  background:
+    radial-gradient(ellipse at 20% 0%, #ffb35c55 0, transparent 50%),
+    radial-gradient(ellipse at 80% 10%, #ffcf7a44 0, transparent 45%),
+    repeating-linear-gradient(90deg,#9a6532 0 46px,#8a5a2b 46px 48px,#a56d37 48px 94px,#7d4f24 94px 96px);
+  background-color:#8a5a2b;
+  min-height:100vh;
+}
+.wrap{max-width:1000px;margin:0 auto;padding:16px 16px 60px}
+
+/* ---------- Banner ---------- */
+.banner{position:relative;text-align:center;padding:18px 0 8px}
+.steam{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.steam span{position:absolute;bottom:-40px;width:60px;height:160px;border-radius:50%;
+  background:radial-gradient(ellipse,#ffffffaa,transparent 70%);filter:blur(10px);opacity:0;animation:steam 7s infinite ease-in}
+@keyframes steam{0%{transform:translateY(0) scale(.6);opacity:0}25%{opacity:.7}100%{transform:translateY(-420px) scale(1.6);opacity:0}}
+.plank{display:inline-block;position:relative;padding:10px 34px 14px;border-radius:10px;transform:rotate(-1.2deg);
+  box-shadow:0 6px 0 #0004,0 12px 24px #0005;border:3px solid #0003}
+.plank.wood{background:linear-gradient(180deg,#a26a34,#6e4419);border-color:#3d250e}
+.plank.wood::before,.plank.blue::before,.plank.red::before{content:"";position:absolute;inset:0;border-radius:8px;
+  background:repeating-linear-gradient(0deg,#ffffff10 0 3px,transparent 3px 11px);pointer-events:none}
+.plank.blue{background:linear-gradient(180deg,#2160d6,var(--blue2));border-color:#071c4d;transform:rotate(.8deg);margin-top:-6px}
+.plank.red{background:linear-gradient(180deg,#e2262d,var(--red2));border-color:#5c070a;transform:rotate(-.6deg)}
+.plank.navy{background:var(--navy);border:3px solid #6aa8ff;border-radius:40px;transform:none;padding:8px 26px}
+.t-yellow{color:var(--yellow);-webkit-text-stroke:2px #3a2200;paint-order:stroke fill;text-shadow:0 4px 0 #5a3300}
+.t-white{color:#fff;-webkit-text-stroke:2px #061a45;paint-order:stroke fill;text-shadow:0 4px 0 #04112e}
+.h1{font-size:clamp(40px,9vw,84px);font-weight:900;line-height:1.05}
+.h2{font-size:clamp(28px,6.4vw,58px);font-weight:900;line-height:1.05}
+.h3{font-size:clamp(26px,5.6vw,50px);font-weight:900;line-height:1.05}
+.h4{font-size:clamp(18px,3.6vw,30px);font-weight:800}
+.mega{position:absolute;top:6px;right:-6px;font-size:clamp(34px,7vw,62px);transform:rotate(-14deg);animation:shout 1.2s infinite}
+@keyframes shout{0%,100%{transform:rotate(-14deg) scale(1)}50%{transform:rotate(-8deg) scale(1.12)}}
+.bucket{position:absolute;left:-4px;top:30px;font-size:clamp(30px,6vw,56px);animation:bob 3s infinite ease-in-out}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(-6deg)}50%{transform:translateY(-8px) rotate(4deg)}}
+.row{display:flex;gap:10px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:12px}
+
+.waves{position:relative;margin-top:16px;height:34px;
+  background:
+   radial-gradient(circle at 25px -8px, transparent 26px, var(--water) 27px) repeat-x;
+  background-size:50px 34px;animation:wave 3s linear infinite}
+@keyframes wave{to{background-position:50px 0}}
+
+/* ---------- Lifeguard note ---------- */
+.note{background:var(--cream);border:4px solid var(--yellow2);border-radius:22px;padding:16px 18px;margin-top:-4px;
+  box-shadow:0 10px 30px #0004;display:grid;grid-template-columns:1fr auto;gap:12px;align-items:center}
+.note .who{font-weight:800;font-size:clamp(18px,3.4vw,26px);color:var(--navy);text-decoration:underline wavy var(--red) 2px;text-underline-offset:6px}
+.note .what{font-weight:700;font-size:clamp(15px,2.8vw,20px);margin-top:6px}
+.note .time{font-weight:900;font-size:clamp(34px,7vw,60px);color:var(--red);line-height:1;margin-top:4px}
+.clock{width:clamp(80px,16vw,120px);height:clamp(80px,16vw,120px);border-radius:50%;background:#fff;border:7px solid var(--blue);
+  position:relative;box-shadow:0 6px 0 #0003}
+.clock i{position:absolute;left:50%;bottom:50%;transform-origin:50% 100%;border-radius:4px}
+.clock .hh{width:6px;height:28%;background:#111;margin-left:-3px}
+.clock .mm{width:4px;height:40%;background:#111;margin-left:-2px}
+.clock .ss{width:2px;height:42%;background:var(--red);margin-left:-1px}
+.clock b{position:absolute;left:50%;top:50%;width:12px;height:12px;margin:-6px;border-radius:50%;background:var(--red)}
+
+/* ---------- Schedule info ---------- */
+.info{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-top:18px}
+.chip{background:linear-gradient(180deg,#1f57c5,#0d2f78);color:#fff;border-radius:18px;padding:14px 16px;border:3px solid #6aa8ff;box-shadow:0 6px 0 #0003}
+.chip .d{font-weight:800;font-size:20px}
+.chip .tm{font-weight:900;font-size:30px;color:var(--yellow);letter-spacing:1px}
+.chip .s{opacity:.85;font-size:14px}
+.countdown{margin-top:12px;background:#000a;color:#fff;border-radius:16px;padding:12px 16px;text-align:center;font-weight:700}
+.countdown strong{color:var(--yellow);font-size:22px}
+
+/* ---------- Week nav ---------- */
+.section-title{margin:28px 0 10px;text-align:center}
+.weeknav{display:flex;align-items:center;justify-content:space-between;gap:8px;background:var(--navy);border:3px solid #6aa8ff;border-radius:999px;padding:6px;color:#fff}
+.weeknav button{background:var(--yellow);border:none;border-radius:999px;font-family:inherit;font-weight:900;font-size:18px;padding:10px 16px;cursor:pointer;color:#3a2200;box-shadow:0 3px 0 #b07600}
+.weeknav button:disabled{opacity:.35;cursor:not-allowed}
+.weeknav .lbl{text-align:center;font-weight:800;font-size:clamp(14px,3vw,18px)}
+.weeknav .lbl small{display:block;font-weight:500;opacity:.8;font-size:12px}
+.dots{display:flex;justify-content:center;gap:8px;margin-top:10px}
+.dots button{width:14px;height:14px;border-radius:50%;border:2px solid #fff;background:transparent;cursor:pointer}
+.dots button.on{background:var(--yellow);border-color:var(--yellow)}
+
+/* ---------- Day cards ---------- */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-top:14px}
+.card{background:var(--cream);border-radius:20px;overflow:hidden;box-shadow:0 8px 0 #0003,0 14px 30px #0003;border:3px solid #fff;display:flex;flex-direction:column;transition:transform .15s}
+.card:hover{transform:translateY(-3px) rotate(-.3deg)}
+.card.past{filter:grayscale(.9);opacity:.6}
+.card.today{border-color:var(--yellow);box-shadow:0 0 0 4px var(--yellow2),0 14px 30px #0005}
+.card-h{padding:10px 14px;color:#fff;display:flex;justify-content:space-between;align-items:center;gap:6px}
+.card-h.eve{background:linear-gradient(180deg,#e2262d,var(--red2))}
+.card-h.aft{background:linear-gradient(180deg,#2160d6,var(--blue2))}
+.card-h .day{font-weight:900;font-size:22px}
+.card-h .date{font-weight:500;font-size:14px;opacity:.9}
+.card-h .tm{font-weight:900;color:var(--yellow);font-size:18px;direction:ltr;white-space:nowrap}
+.heat{padding:8px 14px 0;font-size:13px;font-weight:700;color:var(--muted);display:flex;align-items:center;gap:8px}
+.bar{flex:1;height:10px;border-radius:9px;background:#e8dcc6;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:9px;background:linear-gradient(90deg,#3bb3ff,#ffd21f,#ff7a00,#e2262d);transition:width .4s}
+.names{list-style:none;padding:10px 14px;display:grid;gap:6px;flex:1}
+.names li{display:flex;align-items:center;gap:8px;background:#fff;border:2px dashed #e2cfa9;border-radius:12px;padding:7px 10px;font-weight:700;min-height:40px}
+.names li.empty{color:#b8a07a;font-weight:500;justify-content:center}
+.names li.mine{border-style:solid;border-color:var(--ok);background:#effcf3}
+.names .av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:15px;background:#ffe9a8;flex:none}
+.names .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.names .x{border:none;background:#ffe1e1;color:var(--red);border-radius:8px;width:28px;height:28px;font-weight:900;cursor:pointer;font-size:14px}
+.add{display:flex;gap:6px;padding:0 14px 14px}
+.add input{flex:1;min-width:0;border:2px solid #d9c59f;border-radius:12px;padding:10px 12px;font-family:inherit;font-size:16px;background:#fff;outline:none}
+.add input:focus{border-color:var(--blue)}
+.add button{border:none;border-radius:12px;padding:10px 14px;font-family:inherit;font-weight:900;font-size:16px;cursor:pointer;color:#3a2200;background:var(--yellow);box-shadow:0 3px 0 #b07600;white-space:nowrap}
+.add button:disabled{opacity:.5;cursor:wait}
+.full-msg,.past-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px}
+.full-msg{background:#ffe1e1;color:var(--red)}
+.past-msg{background:#eee;color:#777}
+
+/* ---------- Rules / fun ---------- */
+.rules{margin-top:30px;background:var(--cream);border-radius:22px;padding:18px 20px;border:4px solid var(--blue);box-shadow:0 8px 0 #0003}
+.rules h3{font-weight:900;font-size:24px;color:var(--blue2);margin-bottom:10px}
+.rules ol{padding-right:22px;display:grid;gap:8px;font-weight:500;font-size:16px}
+.rules b{color:var(--red)}
+.fact{margin-top:14px;background:#000a;color:#fff;border-radius:18px;padding:14px 16px;display:flex;gap:12px;align-items:center}
+.fact .e{font-size:34px}
+.fact p{flex:1;font-weight:500}
+.fact button{background:var(--yellow);border:none;border-radius:999px;padding:8px 14px;font-weight:800;font-family:inherit;cursor:pointer}
+.poster{margin-top:24px;text-align:center}
+.poster summary{cursor:pointer;display:inline-block;background:var(--navy);color:#fff;border-radius:999px;padding:10px 18px;font-weight:800;border:3px solid #6aa8ff}
+.poster img{display:block;width:100%;max-width:760px;margin:14px auto 0;border-radius:18px;box-shadow:0 10px 30px #0006}
+footer{margin-top:30px;text-align:center}
+
+/* ---------- Toast & confetti ---------- */
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(140%);background:var(--navy);color:#fff;border:3px solid var(--yellow);
+  padding:12px 18px;border-radius:16px;font-weight:800;font-size:16px;z-index:50;transition:transform .3s,visibility .3s;visibility:hidden;max-width:calc(100% - 32px);text-align:center}
+.toast.show{transform:translateX(-50%) translateY(0);visibility:visible}
+.toast.err{border-color:var(--red)}
+.drop{position:fixed;top:-30px;font-size:24px;z-index:60;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+.loading{text-align:center;color:#fff;font-weight:800;padding:30px;text-shadow:0 2px 0 #0006}
+.err-box{background:#ffe1e1;color:var(--red);border-radius:14px;padding:12px;font-weight:700;text-align:center;margin-top:12px}
+
+@media (max-width:520px){
+  .note{grid-template-columns:1fr}
+  .note .clock{justify-self:center}
+  .mega{right:-2px;top:-4px}
+  .bucket{display:none}
+  .plank{padding:8px 16px 12px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <!-- ===== Banner ===== -->
+  <header class="banner">
+    <div class="steam" id="steam"></div>
+    <div class="mega" aria-hidden="true">📣</div>
+    <div class="bucket" aria-hidden="true">🪣</div>
+
+    <div class="plank wood"><div class="h1 t-yellow">אילן המאמן</div></div><br>
+    <div class="plank blue">
+      <div class="h2 t-white">אתה מוזמן לסאונה</div>
+      <div class="h2 t-yellow">רמת נגב</div>
+    </div>
+    <div class="row">
+      <div class="plank navy"><span class="h4 t-white">♿ בשירותי נכים ♿</span></div>
+    </div>
+    <div class="row">
+      <div class="plank red"><div class="h3 t-white">בסוף האימון</div></div>
+    </div>
+    <div class="waves" aria-hidden="true"></div>
+  </header>
+
+  <!-- ===== Lifeguard note ===== -->
+  <section class="note">
+    <div>
+      <div class="who">המציל ביקש</div>
+      <div class="what">אם אתה <u>רוצה</u> אפשר לתת לנו לצאת ב-</div>
+      <div class="time"><span dir="ltr">19:35</span> 😉</div>
+      <div class="what" id="lifeguardLine" style="color:var(--muted);font-weight:500;font-size:15px;margin-top:8px"></div>
+    </div>
+    <div class="clock" aria-label="שעון">
+      <i class="hh" id="hh"></i><i class="mm" id="mm"></i><i class="ss" id="ss"></i><b></b>
+    </div>
+  </section>
+
+  <!-- ===== Schedule ===== -->
+  <section class="info">
+    <div class="chip">
+      <div class="d">🔥 ראשון ורביעי</div>
+      <div class="tm" dir="ltr">19:35 – 20:00</div>
+      <div class="s">סאונת ערב, אחרי שהמציל משחרר</div>
+    </div>
+    <div class="chip">
+      <div class="d">♨️ שני וחמישי</div>
+      <div class="tm" dir="ltr">17:40 – 18:00</div>
+      <div class="s">סאונת אחה״צ, קצרה וחמה</div>
+    </div>
+  </section>
+  <div class="countdown" id="countdown">טוען…</div>
+
+  <!-- ===== Calendar ===== -->
+  <div class="section-title">
+    <div class="plank wood" style="transform:rotate(.6deg)"><div class="h3 t-yellow">📅 תירשם!</div></div>
+    <p style="color:#fff;font-weight:700;margin-top:10px;text-shadow:0 2px 0 #0007">עד 4 אנשים בכל סאונה. מי שראשון – מזיע ראשון.</p>
+  </div>
+
+  <div class="weeknav">
+    <button id="prevW" aria-label="שבוע קודם">→</button>
+    <div class="lbl" id="weekLbl"></div>
+    <button id="nextW" aria-label="שבוע הבא">←</button>
+  </div>
+  <div class="dots" id="dots"></div>
+  <div id="errBox"></div>
+  <div class="grid" id="grid"><div class="loading">מחמם את הסאונה… 🔥</div></div>
+
+  <!-- ===== Rules ===== -->
+  <section class="rules">
+    <h3>📜 חוקי הסאונה של אילן</h3>
+    <ol>
+      <li>מגבת זה <b>חובה</b>. בלי מגבת – אתה לא בסאונה, אתה בעייה.</li>
+      <li>מי שאומר "עוד לא חם" – <b>שופך את הדלי הבא</b>.</li>
+      <li>אסור לדבר על האימון. בסאונה מדברים רק על כמה חם.</li>
+      <li>ב-<b dir="ltr">19:35</b> המציל מחייך. ב-<b dir="ltr">20:00</b> המציל כבר לא מחייך.</li>
+      <li>מקסימום 4 אנשים. החמישי יושב על הדלי.</li>
+      <li>נרשמת ולא הגעת? טל, דן, אלתי ואיתן <b>יזכרו</b>.</li>
+    </ol>
+    <div class="fact">
+      <div class="e" id="factE">🧖</div>
+      <p id="factT"></p>
+      <button id="factB">עוד אחד</button>
+    </div>
+  </section>
+
+  <details class="poster">
+    <summary>🖼️ לפוסטר המקורי</summary>
+    <img src="sauna-poster.jpg" alt="הפוסטר המקורי: אילן המאמן – אתה מוזמן לסאונה רמת נגב" loading="lazy">
+  </details>
+
+  <footer>
+    <div class="plank navy"><span class="h4 t-white">⭐ בחסות <span class="t-yellow">טל דן אלתי ואיתן</span> ⭐</span></div>
+  </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== Config ===== */
+const SUPA_URL = "https://qwcvsdoasjovsvkqhjxm.supabase.co";
+const SUPA_KEY = "sb_publishable_fhqxk6X__8OJtS-l9yk4YA_oXtzoYDo";
+const WEEKS = 4;
+const MAX = 4;
+// day-of-week -> slot (0=Sun ... 6=Sat)
+const SLOTS = {
+  0:{start:"19:35",end:"20:00",cls:"eve"},
+  1:{start:"17:40",end:"18:00",cls:"aft"},
+  3:{start:"19:35",end:"20:00",cls:"eve"},
+  4:{start:"17:40",end:"18:00",cls:"aft"}
+};
+const DAY_NAMES = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+const AVATARS = ["🧖","🥵","💦","🔥","🧊","🐻","🦦","🐧"];
+
+/* ===== Local storage (safe) ===== */
+function lsGet(k){try{return localStorage.getItem(k)}catch(e){return null}}
+function lsSet(k,v){try{localStorage.setItem(k,v)}catch(e){}}
+function uuid(){
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
+}
+let TOKEN = lsGet("sauna_token");
+if(!TOKEN){TOKEN = uuid(); lsSet("sauna_token",TOKEN);}
+
+/* ===== Dates ===== */
+const pad = n => String(n).padStart(2,"0");
+const iso = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+const addDays = (d,n) => {const x=new Date(d); x.setDate(x.getDate()+n); return x;};
+function today0(){const d=new Date(); d.setHours(0,0,0,0); return d;}
+const weekStart = addDays(today0(), -today0().getDay()); // Sunday of this week
+function slotEnd(d){const s=SLOTS[d.getDay()]; const [h,m]=s.end.split(":"); const x=new Date(d); x.setHours(+h,+m,0,0); return x;}
+function slotStart(d){const s=SLOTS[d.getDay()]; const [h,m]=s.start.split(":"); const x=new Date(d); x.setHours(+h,+m,0,0); return x;}
+const fmtShort = d => `${d.getDate()}.${d.getMonth()+1}`;
+
+/* ===== API ===== */
+async function rpc(fn, body){
+  const r = await fetch(`${SUPA_URL}/rest/v1/rpc/${fn}`,{
+    method:"POST",
+    headers:{"apikey":SUPA_KEY,"Content-Type":"application/json"},
+    body:JSON.stringify(body)
+  });
+  const txt = await r.text();
+  let data; try{data = txt ? JSON.parse(txt) : null}catch(e){data = txt}
+  if(!r.ok){ const e = new Error((data && data.message) || ("HTTP "+r.status)); e.code=(data&&data.message)||""; throw e; }
+  return data;
+}
+
+/* ===== State ===== */
+let week = 0;
+let byDate = {};   // iso -> [{id,name,mine}]
+let busy = false;
+
+async function load(){
+  const from = iso(weekStart), to = iso(addDays(weekStart, WEEKS*7-1));
+  try{
+    const rows = await rpc("sauna_list",{p_from:from,p_to:to,p_token:TOKEN});
+    byDate = {};
+    for(const r of rows){ (byDate[r.slot_date] ||= []).push(r); }
+    document.getElementById("errBox").innerHTML = "";
+  }catch(e){
+    document.getElementById("errBox").innerHTML = `<div class="err-box">אופס, הסאונה לא עונה 🥶 (${esc(e.message)}). נסו לרענן.</div>`;
+  }
+  render();
+  updateCountdown();
+}
+
+/* ===== Render ===== */
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function avatarFor(name){let h=0; for(const c of name) h=(h*31+c.charCodeAt(0))>>>0; return AVATARS[h%AVATARS.length];}
+function heatLabel(n){return ["קר כמו ים המלח בינואר 🧊","מתחמם… 🌡️","נעים 😌","חם! 🥵","רותח! מלא 🔥"][n];}
+
+function render(){
+  const ws = addDays(weekStart, week*7), we = addDays(ws, 6);
+  document.getElementById("weekLbl").innerHTML =
+    `${week===0?"השבוע":week===1?"שבוע הבא":`עוד ${week} שבועות`}<small dir="ltr">${fmtShort(ws)} – ${fmtShort(we)}</small>`;
+  document.getElementById("prevW").disabled = week===0;
+  document.getElementById("nextW").disabled = week===WEEKS-1;
+  document.getElementById("dots").innerHTML = Array.from({length:WEEKS},(_,i)=>
+    `<button class="${i===week?"on":""}" data-w="${i}" aria-label="שבוע ${i+1}"></button>`).join("");
+
+  const now = new Date(), t0 = today0();
+  const savedName = lsGet("sauna_name") || "";
+  let html = "";
+  for(let i=0;i<7;i++){
+    const d = addDays(ws,i);
+    const s = SLOTS[d.getDay()];
+    if(!s) continue;
+    const key = iso(d);
+    const list = byDate[key] || [];
+    const past = slotEnd(d) < now;
+    const isToday = +d === +t0;
+    const full = list.length >= MAX;
+    let lis = list.map(r=>`
+      <li class="${r.mine?"mine":""}">
+        <span class="av">${avatarFor(r.name)}</span>
+        <span class="nm">${esc(r.name)}</span>
+        ${r.mine && !past ? `<button class="x" data-del="${r.id}" data-name="${esc(r.name)}" title="הסר">✕</button>`:""}
+      </li>`).join("");
+    for(let k=list.length;k<MAX;k++) lis += `<li class="empty">${past?"—":"מקום פנוי 🪑"}</li>`;
+    html += `
+    <article class="card ${past?"past":""} ${isToday?"today":""}">
+      <div class="card-h ${s.cls}">
+        <div><div class="day">${DAY_NAMES[d.getDay()]}${isToday?" · היום!":""}</div><div class="date">${fmtShort(d)}</div></div>
+        <div class="tm">${s.start}–${s.end}</div>
+      </div>
+      <div class="heat"><span>${list.length}/${MAX}</span><span class="bar"><i style="width:${list.length/MAX*100}%"></i></span></div>
+      <div class="heat" style="padding-top:2px;font-weight:500">${heatLabel(Math.min(list.length,4))}</div>
+      <ul class="names">${lis}</ul>
+      ${past ? `<div class="past-msg">הסאונה הזאת כבר התאדתה 💨</div>`
+        : full ? `<div class="full-msg">מלא! תנסה יום אחר, או תביא דלי משלך 🪣</div>`
+        : `<form class="add" data-date="${key}">
+             <input name="n" maxlength="24" placeholder="השם שלך" value="${esc(savedName)}" autocomplete="name" required>
+             <button type="submit">אני בא! 🔥</button>
+           </form>`}
+    </article>`;
+  }
+  document.getElementById("grid").innerHTML = html;
+}
+
+/* ===== Actions ===== */
+const ADD_MSGS = [
+  n=>`${n}, נרשמת! תביא מגבת 🧖`,
+  n=>`יאללה ${n}! המציל כבר מתרגש 😉`,
+  n=>`${n} בפנים. אילן גאה בך 💪`,
+  n=>`${n}, שמרנו לך מקום ליד האבנים החמות 🔥`,
+  n=>`נרשם! ${n}, אל תשכח לשתות מים 💦`
+];
+const ERRS = {
+  FULL:"מלא! מישהו הקדים אותך 🏃‍♂️",
+  DUPLICATE:"השם הזה כבר רשום ביום הזה 👀",
+  BAD_NAME:"שם בין 1 ל-24 תווים, בבקשה",
+  BAD_DAY:"אין סאונה ביום הזה 🙃",
+  OUT_OF_RANGE:"התאריך הזה מחוץ לטווח ההרשמה"
+};
+function errText(e){for(const k in ERRS) if((e.message||"").includes(k)) return ERRS[k]; return "משהו השתבש 🥶 נסו שוב";}
+
+document.addEventListener("submit", async ev=>{
+  const f = ev.target.closest("form.add"); if(!f) return;
+  ev.preventDefault();
+  if(busy) return;
+  const name = f.n.value.trim().replace(/\s+/g," ");
+  if(!name) return;
+  busy = true; f.querySelector("button").disabled = true;
+  try{
+    await rpc("sauna_add",{p_date:f.dataset.date,p_name:name,p_token:TOKEN});
+    lsSet("sauna_name",name);
+    toast(ADD_MSGS[Math.floor(Math.random()*ADD_MSGS.length)](name));
+    splash();
+  }catch(e){ toast(errText(e), true); }
+  busy = false;
+  await load();
+});
+
+document.addEventListener("click", async ev=>{
+  const del = ev.target.closest("[data-del]");
+  if(del){
+    if(!confirm(`להסיר את ${del.dataset.name}? המציל יתאכזב 😢`)) return;
+    try{
+      const ok = await rpc("sauna_remove",{p_id:del.dataset.del,p_token:TOKEN});
+      toast(ok ? "הוסרת. נתראה בסאונה הבאה 👋" : "אפשר להסיר רק מהמכשיר שנרשמת ממנו", !ok);
+    }catch(e){ toast(errText(e), true); }
+    await load();
+    return;
+  }
+  const dot = ev.target.closest("[data-w]");
+  if(dot){ week = +dot.dataset.w; render(); }
+});
+document.getElementById("prevW").onclick = ()=>{ if(week>0){week--; render();} };
+document.getElementById("nextW").onclick = ()=>{ if(week<WEEKS-1){week++; render();} };
+
+/* ===== Toast & splash ===== */
+let toastT;
+function toast(msg, err){
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.className = "toast show" + (err?" err":"");
+  clearTimeout(toastT); toastT = setTimeout(()=>t.className="toast"+(err?" err":""), 3200);
+}
+function splash(){
+  const em = ["💦","💧","🔥","🧖","⭐"];
+  for(let i=0;i<28;i++){
+    const s = document.createElement("div");
+    s.className = "drop"; s.textContent = em[i%em.length];
+    s.style.left = Math.random()*100+"vw";
+    s.style.animationDuration = (1.4+Math.random()*1.6)+"s";
+    s.style.animationDelay = (Math.random()*.4)+"s";
+    document.body.appendChild(s);
+    setTimeout(()=>s.remove(), 3600);
+  }
+}
+
+/* ===== Countdown to next session ===== */
+function updateCountdown(){
+  const now = new Date();
+  let next = null;
+  for(let i=0;i<14 && !next;i++){
+    const d = addDays(today0(), i);
+    if(SLOTS[d.getDay()] && slotEnd(d) > now) next = d;
+  }
+  const el = document.getElementById("countdown");
+  if(!next){el.textContent=""; return;}
+  const st = slotStart(next), en = slotEnd(next);
+  const cnt = (byDate[iso(next)]||[]).length;
+  if(now >= st){
+    const m = Math.ceil((en-now)/60000);
+    el.innerHTML = `🔥 הסאונה פועלת עכשיו! עוד <strong>${m}</strong> דק׳ עד שהמציל מעיף את כולם`;
+  }else{
+    let diff = Math.floor((st-now)/1000);
+    const d = Math.floor(diff/86400); diff%=86400;
+    const h = Math.floor(diff/3600); diff%=3600;
+    const m = Math.floor(diff/60), s = diff%60;
+    const parts = (d?`${d} ימים, `:"") + `${pad(h)}:${pad(m)}:${pad(s)}`;
+    el.innerHTML = `⏳ הסאונה הבאה (${DAY_NAMES[next.getDay()]} ${fmtShort(next)}, <span dir="ltr">${SLOTS[next.getDay()].start}</span>) בעוד <strong dir="ltr">${parts}</strong> · ${cnt}/${MAX} רשומים`;
+  }
+}
+
+/* ===== Clock ===== */
+function tickClock(){
+  const n = new Date();
+  const s = n.getSeconds(), m = n.getMinutes()+s/60, h = (n.getHours()%12)+m/60;
+  document.getElementById("ss").style.transform = `rotate(${s*6}deg)`;
+  document.getElementById("mm").style.transform = `rotate(${m*6}deg)`;
+  document.getElementById("hh").style.transform = `rotate(${h*30}deg)`;
+}
+
+/* ===== Lifeguard mood & fun facts ===== */
+function lifeguardMood(){
+  const n = new Date(), t = n.getHours()*60+n.getMinutes();
+  const el = document.getElementById("lifeguardLine");
+  if(t < 17*60) el.textContent = "מצב רוח המציל כרגע: ישן על הכיסא 😴";
+  else if(t < 19*60+35) el.textContent = "מצב רוח המציל כרגע: מסתכל על השעון כל 30 שניות ⏱️";
+  else if(t < 20*60) el.textContent = "מצב רוח המציל כרגע: מאושר! סוף סוף 19:35 😎";
+  else el.textContent = "מצב רוח המציל כרגע: הלך הביתה. גם אתה צריך 🏠";
+}
+const FACTS = [
+  ["🇫🇮","בפינלנד יש יותר סאונות ממכוניות. ברמת נגב יש אחת – וזה מספיק."],
+  ["🥵","10 דקות בסאונה שורפות בערך כמו 10 דקות של לשבת ולהזיע. מדע."],
+  ["🧊","טבילה במים קרים אחרי סאונה מעירה אותך יותר מקפה של אילן."],
+  ["🪣","הדלי בסאונה נקרא 'קיולו'. בעברית הוא נקרא 'מי שפך את כל המים?!'"],
+  ["⏰","מחקרים מראים ש-100% מהמצילים מעדיפים לצאת ב-19:35."],
+  ["💪","אילן אומר שהסאונה היא חלק מהאימון. אף אחד לא מתווכח עם אילן."],
+  ["♿","הסאונה נמצאת בשירותי נכים. כן, באמת. אל תשאלו."],
+  ["🐻","דובים לא הולכים לסאונה. בגלל זה הם כל כך עצבניים."]
+];
+let factI = Math.floor(Math.random()*FACTS.length);
+function showFact(){ const [e,t] = FACTS[factI%FACTS.length]; document.getElementById("factE").textContent=e; document.getElementById("factT").textContent=t; factI++; }
+document.getElementById("factB").onclick = showFact;
+
+/* ===== Steam ===== */
+(function(){
+  const st = document.getElementById("steam");
+  for(let i=0;i<8;i++){
+    const s = document.createElement("span");
+    s.style.left = (5+Math.random()*90)+"%";
+    s.style.animationDelay = (Math.random()*7)+"s";
+    s.style.animationDuration = (5+Math.random()*4)+"s";
+    st.appendChild(s);
+  }
+})();
+
+/* ===== Boot ===== */
+showFact(); lifeguardMood(); tickClock();
+setInterval(()=>{tickClock(); updateCountdown();},1000);
+setInterval(lifeguardMood,60000);
+setInterval(()=>{ if(!document.hidden && !busy && !document.activeElement?.matches("input")) load(); },30000);
+load();
+</script>
+</body>
+</html>
