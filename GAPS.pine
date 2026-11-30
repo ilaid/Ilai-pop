@@ -35,6 +35,8 @@ indicator("QT Gaps | Collective + Chart", overlay = true, max_boxes_count = 300,
 // ונספרת רק בתת-המחזור שמיד אחרי. בתת-המחזור הראשון של מיכל אין יעד.
 //   קופסה: גאפ יעד שחזרו אליו הופך למסגרת בלבד, עם ↩ ומי חזר.
 //     שלישייה שורית — נספרים 1·2 · שלישייה דובית — 1·2·3 · זוג — 3·4.
+//   Easy Target (◎): הגאפ החי הקרוב ביותר מתת-המחזור הקודם שעוד לא חזרו אליו,
+//     עם אחוז מהבדיקה. אין — ◎² = הקרוב מלפני 2 תת-מחזורים. 1H: שישי בלי יעד.
 //   טבלה (באמצע משמאל): כל נכס לחוד — האם חזר לגאפ חי שלו (קולקטיבי או לא)
 //     מהמחזור הקודם. החץ = הכיוון שהחזרה מתדלקת: ▲ = חזר לגאפ שורי (מתחת) ·
 //     ▼ = לגאפ דובי (מעל) · אפור = עוד לא. גאפ שהנכס הפך ל-IFVG — נמחק.
@@ -92,6 +94,9 @@ showCE    = input.bool(false, "קו CE (חצי גאפ)", group = grpLook)
 grpRet    = "חזרה לגאפ (תדלוק)"
 retBox    = input.bool(true, "קופסה שחזרו אליה — מסגרת בלבד", tooltip = "גאפ של תת-המחזור הקודם שחזרו אליו בתת-המחזור הנוכחי.", group = grpRet)
 tgtOnly   = input.bool(false, "הצג רק גאפי יעד (תת-המחזור הקודם)", tooltip = "הכי נקי: רק הגאפים שהתת-מחזור הנוכחי אמור לחזור אליהם.", group = grpRet)
+easyOn    = input.bool(true, "Easy Target — סימון היעד הבא (◎)", tooltip = "הגאפ החי הקרוב ביותר מתת-המחזור הקודם שעוד לא חזרו אליו. אין כזה — גאפ מלפני 2 תת-מחזורים.", group = grpRet)
+easyPct   = input.bool(true, "אחוז ליד היעד (15m · 1H · 4H)", tooltip = "מהבדיקה שלך. אחרי חלון החזרה (90 הדקות הראשונות של הסשן ב-15m, יום שני ב-4H) — האחוז יורד.", group = grpRet)
+easyAlw   = input.bool(true, "הצג את קופסת היעד גם אחרי ההצצה", group = grpRet)
 retCorner = input.bool(true, "שורת חזרה בפינה (כל נכס לחוד)", group = grpRet)
 retPos    = input.string("באמצע משמאל", "מיקום", options = ["באמצע משמאל", "באמצע מימין", "למטה משמאל", "למטה מימין", "למעלה משמאל", "למעלה מימין"], group = grpRet)
 retVOff   = input.int(0, "הזזה למטה (+) / למעלה (−)", minval = -20, maxval = 20, tooltip = "בשורות ריקות. כשהטבלה באמצע — כל 2 שורות מזיזות בערך שורה אחת.", group = grpRet)
@@ -512,9 +517,16 @@ method isDead(Gap g, float cA, float cB) =>
     g.dir == 1 ? ((not na(g.aBot) and not na(cA) and cA < g.aBot) or (not na(g.bBot) and not na(cB) and cB < g.bBot)) : ((not na(g.aTop) and not na(cA) and cA > g.aTop) or (not na(g.bTop) and not na(cB) and cB > g.bTop))
 
 // ── יעד החזרה: תת-המחזור הקודם, באותו מיכל. בתת-המחזור הראשון של מיכל — אין. ──
-var int tgtRef = -1
+// tgt2Ref = תת-המחזור שלפני הקודם (גיבוי ל-Easy Target), באותו מיכל.
+// 1H: שישי מחוץ לספירה — אין לו יעד.
+var int tgtRef  = -1
+var int tgt2Ref = -1
 if newRefCycle
-    tgtRef := newLifeCycle ? -1 : nz(refCycleId[1], -1)
+    tgt2Ref := newLifeCycle ? -1 : tgtRef
+    tgtRef  := newLifeCycle ? -1 : nz(refCycleId[1], -1)
+    if tfClass == 4 and tdDow == dayofweek.friday
+        tgtRef  := -1
+        tgt2Ref := -1
     if array.size(legs) > 0
         for i = array.size(legs) - 1 to 0
             if array.get(legs, i).refId != tgtRef and array.get(legs, i).refId != refCycleId
@@ -746,6 +758,74 @@ f_hitTxt(Gap g) =>
     string s = (g.hitA ? f_slotName(g.kind, 0) : "") + (g.hitA and (g.hitB or c) ? "+" : "") + (g.hitB ? f_slotName(g.kind, 1) : "") + (g.hitB and c ? "+" : "") + (c ? f_slotName(g.kind, 2) : "")
     g.refId == tgtRef and s != "" ? " ↩ " + s : ""
 
+// ═══════════════════════════════════════════════════════════════════
+// Easy Target — היעד הבא לפי חוק התדלוק
+//
+// 1. הגאפ החי הקרוב ביותר למחיר מתת-המחזור הקודם שעוד לא חזרו אליו.
+// 2. אין כזה (אין גאפים, כולם IFVG, או שכבר חזרו לכולם — "אם הגאפ לא
+//    הספיק, ממשיך לגאפ נמוך יותר") — הקרוב ביותר מלפני 2 תת-מחזורים.
+// אחוז (רק 15m · 1H · 4H, מהבדיקה): 15m 80 (AM←London 93) · 1H 87 (שלישי 91) ·
+// 4H 83 (שבוע 3 85) · מלפני 2 מחזורים: 33 · 43 · 27. אחרי חלון החזרה בלי
+// חזרה — הסיכוי המותנה: p·(1−s)/(1−p·s), כש-s = חלק החזרות שקורות בחלון
+// (15m: 297/357 ב-90 הדקות הראשונות · 4H: 220/272 ביום שני). הערכה, לא בדיקה.
+// ═══════════════════════════════════════════════════════════════════
+
+f_late(float p, float sh) =>
+    p * (1 - sh) / (1 - p * sh)
+
+f_easyPct(bool lvl1, bool late) =>
+    float p = 0.0
+    if tfClass == 3
+        p := lvl1 ? (sessionIdx == 2 ? 0.93 : 0.80) : 0.33
+        p := lvl1 and late ? f_late(p, 297.0 / 357.0) : p
+    else if tfClass == 4
+        p := lvl1 ? (tdDow == dayofweek.tuesday ? 0.91 : 0.87) : 0.43
+    else if tfClass == 5
+        p := lvl1 ? (qtWeekNum == 3 ? 0.85 : 0.83) : 0.27
+        p := lvl1 and late ? f_late(p, 220.0 / 272.0) : p
+    int(math.round(p * 100))
+
+// מרחק מהמחיר לקצה הקרוב; שלילי = המחיר כבר בתוך הגאפ / מעבר לו
+f_dist(int d, float bot, float top) =>
+    d == 1 ? close - top : bot - close
+
+int    eKind = -1     // 0 = קולקטיבי · 1 = של הגרף
+int    eIdx  = -1
+string eTxt  = ""
+if barstate.islast and easyOn and tgtRef != -1 and f_tfOn(tfClass)
+    for lvl = 1 to 2
+        int rf = lvl == 1 ? tgtRef : tgt2Ref
+        if eIdx == -1 and rf != -1
+            float best = na
+            if array.size(gaps) > 0
+                for i = 0 to array.size(gaps) - 1
+                    Gap g = array.get(gaps, i)
+                    if g.refId == rf and not na(g.drwTop) and f_hitTxt(g) == "" and not (g.hitA or g.hitB or g.hitC)
+                        float dd = f_dist(g.dir, g.drwBot, g.drwTop)
+                        if dd >= 0 and (na(best) or dd < best)
+                            best  := dd
+                            eKind := 0
+                            eIdx  := i
+            if array.size(owns) > 0
+                for i = 0 to array.size(owns) - 1
+                    OwnGap og = array.get(owns, i)
+                    // גאפ של הגרף שיש לו קולקטיבי חי — הקולקטיבי הוא המועמד
+                    bool hasColl = false
+                    if og.collId != 0 and array.size(gaps) > 0
+                        for j = 0 to array.size(gaps) - 1
+                            if array.get(gaps, j).id == og.collId
+                                hasColl := true
+                    if og.refId == rf and not og.hit and not hasColl
+                        float dd = f_dist(og.dir, og.bot, og.top)
+                        if dd >= 0 and (na(best) or dd < best)
+                            best  := dd
+                            eKind := 1
+                            eIdx  := i
+            if eIdx != -1
+                bool late = (tfClass == 3 and minsInSession >= 90) or (tfClass == 5 and tdDow != dayofweek.monday)
+                int  pc   = f_easyPct(lvl == 1, late)
+                eTxt := " ◎" + (lvl == 2 ? "²" : "") + (easyPct and pc > 0 ? " " + str.tostring(pc) + "%" : "")
+
 if barstate.islast
     while array.size(bxs) > 0
         box.delete(array.pop(bxs))
@@ -757,8 +837,9 @@ if barstate.islast
     array<bool> merged = array.new_bool(array.size(owns), false)
     if drawColl and array.size(gaps) > 0
         for i = 0 to array.size(gaps) - 1
-            Gap gz = array.get(gaps, i)
-            if f_collShown(gz)
+            Gap  gz = array.get(gaps, i)
+            bool eT = eKind == 0 and eIdx == i
+            if f_collShown(gz) or (eT and easyAlw)
                 float top = gz.drwTop
                 float bot = gz.drwBot
                 int   x1  = gz.origin
@@ -767,16 +848,18 @@ if barstate.islast
                     for j = 0 to array.size(owns) - 1
                         OwnGap ow = array.get(owns, j)
                         if not array.get(merged, j) and f_ownShown(ow) and ow.dir == gz.dir and ow.top >= bot and ow.bot <= top
+                            eT  := eT or (eKind == 1 and eIdx == j)
                             top := math.max(top, ow.top)
                             bot := math.min(bot, ow.bot)
                             x1  := math.min(x1, ow.origin)
                             array.set(merged, j, true)
                 string ht = f_hitTxt(gz)
-                f_box(x1, top, bot, f_gapCol(gz.kind, gz.dir), f_subName(tfClass, gz.birthT) + " " + f_bornTxt(tfClass, gz.birthT) + " " + f_legsTxt(gz) + (gz.volImb ? " V" : "") + ht, retBox and ht != "")
-    if drawOwn and array.size(owns) > 0
+                f_box(x1, top, bot, f_gapCol(gz.kind, gz.dir), f_subName(tfClass, gz.birthT) + " " + f_bornTxt(tfClass, gz.birthT) + " " + f_legsTxt(gz) + (gz.volImb ? " V" : "") + ht + (eT ? eTxt : ""), retBox and ht != "")
+    if (drawOwn or (eKind == 1 and easyAlw)) and array.size(owns) > 0
         for i = 0 to array.size(owns) - 1
             OwnGap og = array.get(owns, i)
-            if f_ownShown(og) and not array.get(merged, i)
+            bool   eO = eKind == 1 and eIdx == i
+            if (f_ownShown(og) or (eO and easyAlw)) and not array.get(merged, i)
                 // קולקטיבי שכבר מצויר — לא שוב. קולקטיבי חי שלא מצויר — בצבעים ובשמות שלו.
                 bool   dup  = false
                 string lgTx = ""
@@ -796,7 +879,7 @@ if barstate.islast
                     color oCol   = isColl ? f_gapCol(kOf, og.dir) : og.dir == 1 ? ownBull : ownBear
                     if not isColl and og.hit and og.refId == tgtRef
                         ht := " ↩"
-                    f_box(og.origin, og.top, og.bot, oCol, f_subName(tfClass, og.birthT) + " " + f_bornTxt(tfClass, og.birthT) + " " + (isColl ? lgTx : ownName) + (og.volImb ? " V" : "") + ht, retBox and ht != "")
+                    f_box(og.origin, og.top, og.bot, oCol, f_subName(tfClass, og.birthT) + " " + f_bornTxt(tfClass, og.birthT) + " " + (isColl ? lgTx : ownName) + (og.volImb ? " V" : "") + ht + (eO ? eTxt : ""), retBox and ht != "")
 
 // ═══════════════════════════════════════════════════════════════════
 // טבלת החזרה — כל נכס לחוד: חזר לגאפ חי שלו מתת-המחזור הקודם?
