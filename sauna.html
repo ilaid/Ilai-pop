@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="2026-12-01-1">
+<meta name="app-version" content="2026-12-01-2">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>סאונה רמת נגב – הרשמה</title>
@@ -190,6 +190,20 @@ body{
 .game-cta .gc-e{font-size:34px}
 .game-cta .gc-go{margin-inline-start:auto;background:var(--red);color:#fff;font-weight:900;border-radius:999px;padding:8px 14px;white-space:nowrap}
 @keyframes ctaPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
+.bench-wrap{margin:0 14px 12px;background:linear-gradient(180deg,#c98b4a,#9a6532);border-radius:14px;padding:6px 6px 0;border:2px solid #6e4419}
+.bench-t{font-size:12px;font-weight:800;color:#fff;text-shadow:0 1px 0 #0006;text-align:center}
+.bench{display:flex;justify-content:center;align-items:flex-end;gap:2px;flex-wrap:wrap;min-height:74px;border-bottom:8px solid #5e3a17}
+.fig{position:relative;width:44px;height:74px;flex:none}
+.fig .f-head{position:absolute;top:14px;left:12px;width:20px;height:20px;border-radius:50%;background:#e9b38a;display:grid;place-items:center}
+.fig .f-head i{width:12px;height:4px;background:radial-gradient(circle,#222 1.5px,transparent 2px) 0 0/6px 4px repeat-x}
+.fig .f-face{font-size:13px;line-height:1}
+.fig .f-body{position:absolute;top:33px;left:11px;width:22px;height:18px;border-radius:8px 8px 4px 4px;background:#e9b38a}
+.fig .f-towel{position:absolute;top:47px;left:9px;width:26px;height:11px;border-radius:3px;background:#fff;box-shadow:inset 0 3px 0 #1aa3ff33}
+.fig .f-hat{position:absolute;top:0;left:0;right:0;text-align:center;font-size:17px;line-height:1;z-index:2}
+.fig .f-shat{position:absolute;top:5px;left:10px;width:24px;height:14px;background:#e8d7b0;clip-path:polygon(50% 0,100% 100%,0 100%);z-index:2;border-bottom:3px solid #b99a62}
+.fig .f-hand{position:absolute;top:34px;right:-2px;font-size:15px;line-height:1;z-index:2}
+.fig .f-name{position:absolute;bottom:0;left:-4px;right:-4px;text-align:center;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fig.big{transform:scale(1.9);transform-origin:top center;margin:0 auto 70px}
 .full-msg,.past-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px}
 .full-msg{background:#ffe1e1;color:var(--red)}
 .past-msg{background:#eee;color:#777}
@@ -281,7 +295,7 @@ footer{margin-top:30px;text-align:center}
   <div class="countdown" id="countdown">טוען…</div>
   <button class="game-cta" id="gameOpen">
     <span class="gc-e">🏃‍♂️💨</span>
-    <span><b>משחק: ברח לסאונה!</b><small>דקה אחת. מסדרון אחד. מישהו עם שמפו ומרכך רודף אחריך 🧴🧴</small></span>
+    <span><b>משחק: ברח לסאונה!</b><small>דקה אחת. מסדרון אחד. הרודפת עם שמפו ומרכך אחריך 🧴🧴 · יש חנות! 🛒</small></span>
     <span class="gc-go">שחק ▶</span>
   </button>
 
@@ -292,11 +306,11 @@ footer{margin-top:30px;text-align:center}
   </div>
 
   <div class="weeknav">
-    <button id="prevW" aria-label="שבוע קודם">→</button>
+    <button id="prevW" aria-label="שבוע קודם" style="visibility:hidden">→</button>
     <div class="lbl" id="weekLbl"></div>
-    <button id="nextW" aria-label="שבוע הבא">←</button>
+    <button id="nextW" aria-label="שבוע הבא" style="visibility:hidden">←</button>
   </div>
-  <div class="dots" id="dots"></div>
+  <div class="dots" id="dots" style="display:none"></div>
   <div id="errBox"></div>
   <div class="grid" id="grid"><div class="loading">מחמם את הסאונה… 🔥</div></div>
 
@@ -309,6 +323,7 @@ footer{margin-top:30px;text-align:center}
       <li>אסור לדבר על האימון. בסאונה מדברים רק על כמה חם.</li>
       <li>ב-<b dir="ltr">19:35</b> המציל מחייך. ב-<b dir="ltr">20:00</b> המציל כבר לא מחייך.</li>
       <li>4 מקומות פתוחים <b>+ צוות החסות + אילן</b>. לאילן יש מקום שמור, ואף אחד לא יושב עליו. אף פעם. 👑</li>
+      <li>ההרשמה פתוחה <b>רק לשבוע הנוכחי</b>. ובשם – רק אותיות, בלי אימוג׳י 🙏</li>
       <li>שם אחד לכל טלפון בכל יום. ו<b>בלי תרגילים</b>: רון 1 ורון 2, או "מעיין המלכה" ו"מעין" – זה אותו בן אדם 😉</li>
       <li>טל, דן, אלתי ואיתן לא צריכים להירשם. הם <b>תמיד</b> שם. אולי הם גרים בסאונה.</li>
       <li>נרשמת ולא הגעת? צוות החסות <b>יזכור</b>.</li>
@@ -400,7 +415,7 @@ footer{margin-top:30px;text-align:center}
 /* ===== Config ===== */
 const SUPA_URL = "https://qwcvsdoasjovsvkqhjxm.supabase.co";
 const SUPA_KEY = "sb_publishable_fhqxk6X__8OJtS-l9yk4YA_oXtzoYDo";
-const WEEKS = 4;
+const WEEKS = 1; // sign-up only for the current week
 const MAX = 4;
 // day-of-week -> slot (0=Sun ... 6=Sat)
 const SLOTS = {
@@ -410,6 +425,44 @@ const SLOTS = {
   4:{start:"17:40",end:"18:00",cls:"aft"}
 };
 const SPONSORS = ["טל","דן","אלתי","איתן"];
+const NAME_RE = /^[א-תa-zA-Z][א-תa-zA-Z '"׳״.\-]{0,23}$/;
+/* Shop catalog (prices must match the server) */
+const ITEMS = {
+  hat_sauna:   {n:"כובע סאונה",      p:50,  s:"hat"},
+  hat_cap:     {n:"כובע מצחייה",     p:80,  s:"hat",  e:"🧢"},
+  hat_viking:  {n:"קסדה",            p:120, s:"hat",  e:"🪖"},
+  hat_top:     {n:"מגבעת",           p:150, s:"hat",  e:"🎩"},
+  hat_crown:   {n:"כתר זהב",         p:400, s:"hat",  e:"👑"},
+  face_sun:    {n:"משקפי שמש",       p:70,  s:"face", e:"🕶️"},
+  face_goggles:{n:"משקפת שחייה",     p:90,  s:"face", e:"🥽"},
+  hand_duck:   {n:"ברווז",           p:40,  s:"hand", e:"🦆"},
+  hand_ice:    {n:"קוביית קרח",      p:50,  s:"hand", e:"🧊"},
+  hand_bucket: {n:"דלי סאונה",       p:60,  s:"hand", e:"🪣"},
+  hand_whisk:  {n:"ענפי ליבנה",      p:80,  s:"hand", e:"🌿"},
+  hand_juice:  {n:"מיץ",             p:40,  s:"hand", e:"🧃"},
+  towel_red:   {n:"מגבת אדומה",      p:30,  s:"towel", c:"#e2262d"},
+  towel_pink:  {n:"מגבת ורודה",      p:30,  s:"towel", c:"#ff6fb1"},
+  towel_black: {n:"מגבת שחורה",      p:60,  s:"towel", c:"#222"},
+  towel_gold:  {n:"מגבת זהב",        p:200, s:"towel", c:"#f5c518"},
+  p_shampoo:   {n:"שמפו לרודפת",     p:30,  s:"power", e:"🧴", d:"לוחצים בריצה – שופכים שמפו, הרודפת מחליקה ואתה מקבל לב בחזרה", max:3},
+  p_towel:     {n:"מגבת רזרבית",     p:40,  s:"power", e:"❤️", d:"לב נוסף לריצה הבאה", max:1},
+  p_slippers:  {n:"כפכפים נגד החלקה",p:35,  s:"power", e:"🩴", d:"ההחלקה הראשונה לא נחשבת", max:1},
+  p_magnet:    {n:"מגנט אש",         p:45,  s:"power", e:"🧲", d:"אוסף 🔥 מכל המסלולים", max:1},
+  p_double:    {n:"דאבל אש",         p:60,  s:"power", e:"💰", d:"כל 🔥 שווה פי 2 בארנק", max:1}
+};
+function figureHTML(look, name, big){
+  look = look || {};
+  const it = k => ITEMS[look[k]] || null;
+  const hat = it("hat"), face = it("face"), hand = it("hand"), towel = it("towel");
+  return `<div class="fig${big?" big":""}">
+    ${hat ? (hat.e ? `<span class="f-hat">${hat.e}</span>` : `<span class="f-shat"></span>`) : ""}
+    <span class="f-head">${face ? `<span class="f-face">${face.e}</span>` : `<i></i>`}</span>
+    <span class="f-body"></span>
+    <span class="f-towel" style="${towel ? `background:${towel.c}` : ""}"></span>
+    ${hand ? `<span class="f-hand">${hand.e}</span>` : ""}
+    ${name ? `<span class="f-name">${esc(name)}</span>` : ""}
+  </div>`;
+}
 function waLink(d,n){
   const s = SLOTS[d.getDay()];
   const free = MAX - n;
@@ -500,7 +553,7 @@ function heatLabel(n){return ["קר כמו ים המלח בינואר 🧊","מ�
 function render(){
   const ws = addDays(weekStart, week*7), we = addDays(ws, 6);
   document.getElementById("weekLbl").innerHTML =
-    `${week===0?"השבוע":week===1?"שבוע הבא":`עוד ${week} שבועות`}<small dir="ltr">${fmtShort(ws)} – ${fmtShort(we)}</small>`;
+    `השבוע 📅 (ההרשמה פתוחה רק לשבוע הנוכחי)<small dir="ltr">${fmtShort(ws)} – ${fmtShort(we)}</small>`;
   document.getElementById("prevW").disabled = week===0;
   document.getElementById("nextW").disabled = week===WEEKS-1;
   document.getElementById("dots").innerHTML = Array.from({length:WEEKS},(_,i)=>
@@ -550,11 +603,18 @@ function render(){
       </div>
       <div class="open-t">🎟️ מקומות פתוחים להרשמה:</div>
       <ul class="names open">${lis}</ul>
+      <div class="bench-wrap">
+        <div class="bench-t">🪵 על הספסל בסאונה:</div>
+        <div class="bench">
+          ${figureHTML({hat:"hat_crown"}, "אילן")}
+          ${list.map(r=>figureHTML(r.look, r.name)).join("")}
+        </div>
+      </div>
       ${past ? `<div class="past-msg">הסאונה הזאת כבר התאדתה 💨</div>`
         : canc ? `<div class="full-msg" style="margin-top:10px">הסאונה מבוטלת, ההרשמה סגורה 😢 נתראה בפעם הבאה!</div>`
         : full ? `<div class="full-msg">מלא! תנסה יום אחר, או תביא דלי משלך 🪣</div>`
         : `<form class="add" data-date="${key}">
-             <input name="n" maxlength="24" placeholder="השם שלך" value="${esc(savedName)}" autocomplete="name" required>
+             <input name="n" maxlength="24" placeholder="השם שלך (רק אותיות)" value="${esc(savedName)}" autocomplete="name" required>
              <button type="submit">אני בא! 🔥</button>
            </form>`}
       ${past || canc ? "" : `<a class="share" target="_blank" rel="noopener" href="${waLink(d,list.length)}">📲 תשלח לחבר׳ה בוואטסאפ</a>`}
@@ -581,7 +641,12 @@ const ERRS = {
   FULL:"מלא! מישהו הקדים אותך 🏃‍♂️",
   DUPLICATE:"כבר יש מישהו בשם הזה ביום הזה 👀 רק אחד מכל שם!",
   ONE_PER_PHONE:"כבר נרשמת מהטלפון הזה ליום הזה 📱 רק שם אחד לכל טלפון",
-  BAD_NAME:"צריך שם אמיתי (לפחות 2 אותיות) 🙃",
+  BAD_NAME:"רק שם אמיתי – אותיות בלבד, בלי אימוג׳י ומספרים 🙏",
+  TOO_FAST:"רגע רגע… חכה קצת בין ריצות ⏳",
+  NO_MONEY:"אין מספיק 🔥 בארנק. לך לרוץ! 🏃",
+  OWNED:"כבר יש לך את זה 😎",
+  NOT_OWNED:"קודם צריך לקנות 🛒",
+  BAD_ITEM:"פריט לא קיים 🤔",
   BAD_DAY:"אין סאונה ביום הזה 🙃",
   OUT_OF_RANGE:"התאריך הזה מחוץ לטווח ההרשמה",
   CANCELLED:"הסאונה ביום הזה בוטלה 🛠️",
@@ -589,11 +654,19 @@ const ERRS = {
 };
 function errText(e){for(const k in ERRS) if((e.message||"").includes(k)) return ERRS[k]; return "משהו השתבש 🥶 נסו שוב";}
 
+document.addEventListener("input", ev=>{
+  const i = ev.target;
+  if(i.matches && i.matches("form.add input, .g-save input")){
+    const clean = i.value.replace(/[^א-תa-zA-Z '"׳״.\-]/g, "");
+    if(clean !== i.value){ i.value = clean; toast("רק אותיות 🙂", true); }
+  }
+});
 document.addEventListener("submit", async ev=>{
   const f = ev.target.closest("form.add"); if(!f) return;
   ev.preventDefault();
   if(busy) return;
   const name = f.n.value.trim().replace(/\s+/g," ");
+  if(!NAME_RE.test(name)){ toast("רק שם, בלי אימוג׳י ובלי מספרים 🙏", true); return; }
   if(!name) return;
   busy = true; f.querySelector("button").disabled = true;
   try{

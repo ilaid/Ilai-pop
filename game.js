@@ -6,9 +6,9 @@
 "use strict";
 
 /* ---------- Settings (easy to change) ---------- */
-const CHASER_NAME = "הרודף";       // ← שם הדמות שרודפת (יוחלף כשנקבל שם)
+const CHASER_NAME = "הרודפת";      // ← שם הדמות שרודפת (בינתיים)
 const DURATION    = 60;            // seconds to reach the sauna
-const LIVES       = 3;             // hits until caught
+const LIVES       = 3;             // hits until caught (+1 with spare towel)
 
 /* ---------- Styles ---------- */
 const css = `
@@ -42,6 +42,27 @@ const css = `
 #game .g-count{position:absolute;inset:0;z-index:2;display:none;align-items:center;justify-content:center;pointer-events:none;
   font-family:inherit;font-weight:900;font-size:120px;color:#ffd21f;-webkit-text-stroke:4px #3a2200;paint-order:stroke fill}
 #game .g-count.on{display:flex}
+#game .g-wallet{display:flex;align-items:center;justify-content:center;gap:8px;margin:8px 0;font-weight:900;font-size:18px;color:#8f0e13}
+#game .g-shop{max-width:480px}
+#game .g-shop h4{font-weight:900;font-size:17px;color:#0d2f78;margin:14px 0 6px;text-align:right}
+#game .g-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+#game .g-item{background:#fff;border:2px solid #e2cfa9;border-radius:14px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;gap:4px;font-weight:700;font-size:14px}
+#game .g-item.on{border-color:#17a34a;background:#effcf3}
+#game .g-item .ie{font-size:28px;line-height:1.1;min-height:32px;display:grid;place-items:center}
+#game .g-item .id{font-size:11px;font-weight:500;color:#6b5a45;line-height:1.3}
+#game .g-item button{width:100%;border:none;border-radius:10px;padding:7px 4px;font-family:inherit;font-weight:900;font-size:13px;cursor:pointer;background:#ffd21f;color:#3a2200}
+#game .g-item button.wear{background:#1546a8;color:#fff}
+#game .g-item button.off{background:#eee;color:#555}
+#game .g-item button:disabled{opacity:.45;cursor:not-allowed}
+#game .g-inv{font-size:12px;font-weight:800;color:#17a34a}
+#game .g-preview{display:flex;justify-content:center;padding-top:6px;min-height:150px}
+#game .g-powers{position:absolute;bottom:18px;right:14px;z-index:3;display:none}
+#game .g-powers.on{display:block}
+#game .g-powers button{width:70px;height:70px;border-radius:50%;border:4px solid #fff;background:#ff6fb1;font-size:30px;cursor:pointer;box-shadow:0 4px 0 #a3366c;position:relative}
+#game .g-powers b{position:absolute;top:-6px;left:-6px;background:#0b1f4d;color:#fff;border-radius:50%;width:26px;height:26px;font-size:14px;display:grid;place-items:center;font-family:Rubik,sans-serif}
+#game .g-earn{margin-top:8px;font-weight:900;color:#17a34a}
+#game .g-act{display:flex;gap:8px}
+#game .g-act .g-btn{flex:1}
 `;
 const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
@@ -52,18 +73,24 @@ root.innerHTML = `
   <canvas></canvas>
   <button class="g-close" aria-label="סגור">✕</button>
   <div class="g-count"></div>
+  <div class="g-powers"><button data-a="shampoo" aria-label="לשפוך שמפו">🧴<b>0</b></button></div>
   <div class="g-screen" data-s="start"><div class="g-box">
     <div class="g-title">ברח לסאונה!</div>
     <p class="g-story">נגמר האימון. הסאונה מחכה בסוף המסדרון…<br>
-      אבל <b>${esc(CHASER_NAME)}</b> רודף אחריך עם <b>שמפו ביד אחת ומרכך ביד השנייה</b> 🧴🧴 ורוצה לעשות לך חפיפה!<br>
+      אבל <b>${esc(CHASER_NAME)}</b> רודפת אחריך עם <b>שמפו ביד אחת ומרכך ביד השנייה</b> 🧴🧴 ורוצה לעשות לך חפיפה!<br>
       יש לך <b>דקה</b> להגיע לסאונה. 3 החלקות – ונתפסת.</p>
     <div class="g-ctrl">
       <div>👆 החלקת אצבע למעלה = <b>קפיצה</b> (שלוליות, נחשולים, שלט "רטוב")</div>
       <div>👇 למטה = <b>החלקה</b> (מתחת לברזנט שנפל)</div>
       <div>👈 👉 ימינה / שמאלה = <b>לזוז מסלול</b></div>
-      <div>🔥 תאסוף אש בדרך = נקודות</div>
+      <div>🔥 תאסוף אש בדרך = נקודות + כסף לחנות 🛒</div>
     </div>
-    <button class="g-btn" data-a="play">יאללה רצים! ▶</button>
+    <div class="g-wallet">🔥 בארנק: <span class="wal">…</span></div>
+    <div class="g-act">
+      <button class="g-btn" data-a="play">יאללה רצים! ▶</button>
+      <button class="g-btn alt" data-a="shop" style="margin-top:10px;flex:.6">🛒 חנות</button>
+    </div>
+    <div class="g-inv inv-line"></div>
     <div class="g-lb"><h4>🏆 טבלת השיאים</h4><ol class="lb">טוען…</ol></div>
   </div></div>
   <div class="g-screen" data-s="end"><div class="g-box">
@@ -71,10 +98,28 @@ root.innerHTML = `
     <p class="g-story end-p"></p>
     <div class="g-score end-s"></div>
     <div class="g-sub end-d"></div>
+    <div class="g-earn end-e"></div>
     <form class="g-save"><input maxlength="24" placeholder="השם שלך לטבלה" required><button type="submit">שמור שיא 🏆</button></form>
     <div class="g-lb"><h4>🏆 טבלת השיאים</h4><ol class="lb"></ol></div>
-    <button class="g-btn" data-a="play">עוד סיבוב 🔄</button>
+    <div class="g-act">
+      <button class="g-btn" data-a="play">עוד סיבוב 🔄</button>
+      <button class="g-btn alt" data-a="shop" style="margin-top:10px;flex:.6">🛒 חנות</button>
+    </div>
     <button class="g-btn alt" data-a="close">חזרה להרשמה</button>
+  </div></div>
+  <div class="g-screen" data-s="shop"><div class="g-box g-shop">
+    <div class="g-title">🛒 החנות</div>
+    <div class="g-wallet">🔥 בארנק: <span class="wal">…</span></div>
+    <div class="g-preview"></div>
+    <p class="g-sub" style="font-size:13px">מה שתלבש יופיע עליך במשחק <b>וגם על הספסל בהרשמה לסאונה</b> (מהטלפון הזה)</p>
+    <h4>⚡ שדרוגים לריצה הבאה</h4>
+    <div class="g-items" data-sec="power"></div>
+    <h4>🎩 כובעים</h4><div class="g-items" data-sec="hat"></div>
+    <h4>🕶️ משקפיים</h4><div class="g-items" data-sec="face"></div>
+    <h4>🦆 ביד</h4><div class="g-items" data-sec="hand"></div>
+    <h4>🧺 מגבות</h4><div class="g-items" data-sec="towel"></div>
+    <button class="g-btn" data-a="play">לרוץ! ▶</button>
+    <button class="g-btn alt" data-a="back">חזרה</button>
   </div></div>
   <div class="g-screen" data-s="pause"><div class="g-box">
     <div class="g-title">הפסקה ⏸️</div>
@@ -127,7 +172,8 @@ const TILE = ["#dcbc84","#cfa96f","#a98470","#e7d1a2","#8f6c5c","#d6b47c","#c49a
 let S = null, raf = 0, last = 0;
 function newState(){
   return { t:0, dist:0, v:13, lane:0, xv:0, jy:0, vy:0, slideUntil:0, hits:0, inv:0, slipUntil:0,
-    fire:0, objs:[], spawn:1.2, msg:"", msgUntil:0, shake:0, chaser:0.15, over:false, won:false, paused:false };
+    fire:0, objs:[], spawn:1.1, msg:"", msgUntil:0, shake:0, chaser:0.15, over:false, won:false, paused:false,
+    lives:LIVES, shield:0, magnet:false, double:false, shampoo:0, chaserSlip:0, coins:0 };
 }
 
 /* ---------- Spawning ---------- */
@@ -139,7 +185,7 @@ function spawnPattern(){
   const lanes = [-1,0,1];
   let blocked = [];
   if(r < 0.36){                       // puddles in 1–2 lanes
-    const n = Math.random() < 0.45 ? 2 : 1;
+    const n = Math.random() < 0.6 ? 2 : 1;
     blocked = lanes.slice().sort(()=>Math.random()-0.5).slice(0,n);
     blocked.forEach(l=>S.objs.push({k:"puddle", lane:l, z}));
   } else if(r < 0.52){                // wet-floor sign
@@ -151,6 +197,11 @@ function spawnPattern(){
   } else if(r < 0.88){                // fallen tarp – slide
     if(Math.random() < 0.5){ S.objs.push({k:"tarp", lane:9, z}); }
     else { const l = pick(lanes); blocked=[l]; S.objs.push({k:"tarp", lane:l, z}); }
+  }
+  // combo: a puddle right after, in another lane (later in the run)
+  if(S.t > 15 && Math.random() < 0.35){
+    const l = pick(lanes.filter(x=>!blocked.includes(x)));
+    if(l !== undefined) S.objs.push({k:"puddle", lane:l, z: z + 5});
   }
   // fire coins in a free lane
   const free = lanes.filter(l=>!blocked.includes(l));
@@ -194,26 +245,30 @@ window.addEventListener("keydown", e=>{
   const map = {ArrowLeft:"L",a:"L",ArrowRight:"R",d:"R",ArrowUp:"U",w:"U"," ":"U",ArrowDown:"D",s:"D"};
   if(map[k]){ e.preventDefault(); act(map[k]); }
   if(k==="Escape") close();
+  if(k==="e" || k==="Enter") throwShampoo();
 });
 
 /* ---------- Helpers ---------- */
 function flash(m, d){ S.msg = m; S.msgUntil = S.t + (d||1); }
 function hit(kind){
   if(S.t < S.inv) return;
+  if(S.shield > 0 && (kind==="puddle" || kind==="wave")){
+    S.shield--; S.inv = S.t + 0.8; flash("הכפכפים הצילו אותך! 🩴", 1); return;
+  }
   S.hits++; S.inv = S.t + 1.4; S.shake = 0.35; S.slipUntil = S.t + 0.6;
   if(navigator.vibrate) try{navigator.vibrate(120)}catch(e){}
   flash(kind==="tarp" ? "נתקעת בברזנט! 😵" : kind==="sign" ? "נכנסת בשלט! 🚧" : "החלקת! 💦", 1);
-  if(S.hits >= LIVES) end(false);
+  if(S.hits >= S.lives) end(false);
 }
 function progress(){ return Math.min(1, S.t/DURATION); }
 function score(){
-  return Math.min(3000, S.fire*10 + Math.floor(progress()*300) + (S.won ? 500 + (LIVES - S.hits)*150 : 0));
+  return Math.min(3000, S.fire*10 + Math.floor(progress()*300) + (S.won ? 500 + Math.max(0, S.lives - S.hits)*150 : 0));
 }
 
 /* ---------- Update ---------- */
 function update(dt){
   S.t += dt;
-  S.v = 13 + S.t*0.12;
+  S.v = 14.5 + S.t*0.17;
   const d = S.v*dt;
   S.dist += d;
   // lane smoothing
@@ -223,7 +278,7 @@ function update(dt){
   // spawn
   if(S.t < DURATION - 4){
     S.spawn -= dt;
-    if(S.spawn <= 0){ spawnPattern(); S.spawn = Math.max(0.55, 1.25 - S.t*0.011) + Math.random()*0.35; }
+    if(S.spawn <= 0){ spawnPattern(); S.spawn = Math.max(0.42, 1.05 - S.t*0.011) + Math.random()*0.3; }
   }
   // move + collide
   const myLane = Math.round(S.xv);
@@ -233,7 +288,7 @@ function update(dt){
     if(o.done) continue;
     const same = o.lane === 9 || o.lane === myLane;
     if(o.k === "fire"){
-      if(same && Math.abs(o.z - PZ) < 0.7 && S.jy < 1.4){ o.done = true; S.fire++; }
+      if((same || S.magnet) && Math.abs(o.z - PZ) < 0.7 && S.jy < 1.4){ o.done = true; S.fire++; }
       continue;
     }
     if(pz >= PZ && o.z < PZ){
@@ -247,7 +302,8 @@ function update(dt){
   }
   S.objs = S.objs.filter(o => o.z > NEAR && !(o.k==="fire" && o.done));
   // chaser closeness
-  const target = [0.16, 0.36, 0.58, 1][Math.min(S.hits,3)] + (S.t < S.inv ? 0.14 : 0);
+  const ratio = Math.min(1, S.hits / S.lives);
+  const target = (S.t < S.chaserSlip ? 0.05 : 0.16 + ratio*0.45 + (S.hits >= S.lives ? 0.4 : 0)) + (S.t < S.inv ? 0.14 : 0);
   S.chaser += (target - S.chaser) * Math.min(1, dt*3);
   if(S.shake > 0) S.shake -= dt;
   if(S.t >= DURATION && !S.over) end(true);
@@ -405,8 +461,9 @@ function drawPlayer(){
   }
   // towel
   const ty = sliding ? -2.6*u : -5*u;
-  ctx.fillStyle = "#fff"; ctx.fillRect(-2*u, ty, 4*u, 1.8*u);
-  ctx.fillStyle = "#1aa3ff"; ctx.fillRect(-2*u, ty+0.6*u, 4*u, 0.4*u);
+  const tw = ITEMS[look.towel];
+  ctx.fillStyle = tw ? tw.c : "#fff"; ctx.fillRect(-2*u, ty, 4*u, 1.8*u);
+  ctx.fillStyle = tw ? "rgba(255,255,255,.35)" : "#1aa3ff"; ctx.fillRect(-2*u, ty+0.6*u, 4*u, 0.4*u);
   // torso
   const tt = sliding ? -5.2*u : -8.6*u;
   ctx.fillStyle = "#e9b38a"; ctx.beginPath(); ctx.roundRect(-1.8*u, tt, 3.6*u, (ty - tt) + 0.2*u, 1.2*u); ctx.fill();
@@ -417,6 +474,14 @@ function drawPlayer(){
   // head (from behind)
   ctx.fillStyle = "#e9b38a"; ctx.beginPath(); ctx.arc(0, tt-1.3*u, 1.4*u, 0, 7); ctx.fill();
   ctx.fillStyle = "#3b2414"; ctx.beginPath(); ctx.arc(0, tt-1.5*u, 1.4*u, Math.PI*0.95, Math.PI*2.05); ctx.fill();
+  // equipped hat / hand item
+  const hat = ITEMS[look.hat], hand = ITEMS[look.hand];
+  if(hat){
+    if(hat.e){ ctx.font = `${3*u}px serif`; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(hat.e, 0, tt-2.6*u); }
+    else { ctx.fillStyle = "#e8d7b0"; ctx.beginPath(); ctx.moveTo(-1.9*u, tt-1.6*u); ctx.lineTo(1.9*u, tt-1.6*u); ctx.lineTo(0, tt-4.6*u); ctx.closePath(); ctx.fill();
+           ctx.fillStyle = "#b99a62"; ctx.fillRect(-2*u, tt-1.9*u, 4*u, 0.5*u); }
+  }
+  if(hand){ ctx.font = `${2.4*u}px serif`; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.fillText(hand.e, 3.2*u, tt+3.6*u + run*u); }
   ctx.restore();
 }
 function drawChaser(){
@@ -426,8 +491,12 @@ function drawChaser(){
   const baseX = Math.max(W*0.2, 5.8*u) + Math.sin(S.t*3)*6;
   const top = H - h*lvl - 4 + Math.abs(Math.sin(S.t*9))*6;
   ctx.save(); ctx.translate(baseX, top);
-  // body
-  ctx.fillStyle = "#7c3aed"; ctx.beginPath(); ctx.roundRect(-2.6*u, 2.6*u, 5.2*u, 9*u, 1.6*u); ctx.fill();
+  const slip = S.t < S.chaserSlip;
+  if(slip){ ctx.rotate(Math.sin(S.t*20)*0.5); }
+  // long hair behind
+  ctx.fillStyle = "#6b3a1f"; ctx.beginPath(); ctx.roundRect(-2.6*u, 0.2*u, 5.2*u, 5.2*u, 2*u); ctx.fill();
+  // dress
+  ctx.fillStyle = "#c026d3"; ctx.beginPath(); ctx.moveTo(-2.2*u,3*u); ctx.lineTo(2.2*u,3*u); ctx.lineTo(3.4*u,12*u); ctx.lineTo(-3.4*u,12*u); ctx.closePath(); ctx.fill();
   // arms up holding bottles
   ctx.strokeStyle = "#e9b38a"; ctx.lineWidth = 1.1*u; ctx.lineCap = "round";
   const wv = Math.sin(S.t*10)*0.5*u;
@@ -440,11 +509,13 @@ function drawChaser(){
   // shower cap
   ctx.fillStyle = "#ffe14d"; ctx.beginPath(); ctx.arc(0, 0.4*u, 2.2*u, Math.PI, 0); ctx.fill();
   ctx.fillStyle = "#fff"; for(let i=-2;i<=2;i++){ ctx.beginPath(); ctx.arc(i*0.9*u, 0.4*u, 0.35*u, 0, 7); ctx.fill(); }
+  // lipstick + lashes
+  ctx.fillStyle = "#e2262d"; ctx.beginPath(); ctx.ellipse(0, 2.3*u, 0.5*u, 0.22*u, 0, 0, 7); ctx.fill();
   // face: angry eyebrows + grin
   ctx.strokeStyle = "#222"; ctx.lineWidth = 0.35*u;
   ctx.beginPath(); ctx.moveTo(-1.3*u,0.6*u); ctx.lineTo(-0.4*u,1*u); ctx.moveTo(1.3*u,0.6*u); ctx.lineTo(0.4*u,1*u); ctx.stroke();
   ctx.fillStyle = "#222"; ctx.beginPath(); ctx.arc(-0.8*u,1.4*u,0.25*u,0,7); ctx.arc(0.8*u,1.4*u,0.25*u,0,7); ctx.fill();
-  ctx.beginPath(); ctx.arc(0,2*u,0.9*u,0.1*Math.PI,0.9*Math.PI); ctx.stroke();
+  if(slip){ ctx.font = `${2*u}px serif`; ctx.textAlign="center"; ctx.fillText("💫", 0, -1.8*u); }
   // name tag
   ctx.font = `900 ${Math.max(12,1.1*u)}px Rubik,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="bottom"; ctx.direction="rtl";
   ctx.lineWidth = 4; ctx.strokeStyle = "#000"; ctx.strokeText(CHASER_NAME, 0, -4.4*u);
@@ -470,13 +541,16 @@ function drawHUD(){
   ctx.font = "800 13px Rubik,sans-serif"; ctx.fillStyle="#fff"; ctx.fillText(Math.max(0,Math.ceil(DURATION - S.t))+"″", bx+14, 29);
   // lives + score
   ctx.font = "22px serif"; ctx.textAlign = "right";
-  ctx.fillText("❤️".repeat(Math.max(0,LIVES - S.hits)) + "🖤".repeat(Math.min(LIVES,S.hits)), W - pad, top+4);
+  ctx.fillText("❤️".repeat(Math.max(0,S.lives - S.hits)) + "🖤".repeat(Math.min(S.lives,S.hits)) + (S.shield ? "🩴" : ""), W - pad, top+4);
   ctx.textAlign = "left"; ctx.font = "900 22px Rubik,sans-serif"; ctx.fillStyle = "#fff";
   ctx.lineWidth = 4; ctx.strokeStyle = "#0b1f4d";
   ctx.strokeText("🔥 " + S.fire, pad, top+4); ctx.fillText("🔥 " + S.fire, pad, top+4);
   // message
   if(S.t < S.msgUntil){
-    ctx.font = `900 ${Math.min(44, W*0.1)}px Rubik,sans-serif`; ctx.textAlign="center"; ctx.direction="rtl";
+    let fs = Math.min(44, W*0.1);
+    ctx.font = `900 ${fs}px Rubik,sans-serif`; ctx.textAlign="center"; ctx.direction="rtl";
+    const mw = ctx.measureText(S.msg).width;
+    if(mw > W*0.92){ fs *= W*0.92/mw; ctx.font = `900 ${fs}px Rubik,sans-serif`; }
     ctx.lineWidth = 6; ctx.strokeStyle = "#3a2200"; ctx.fillStyle = "#ffd21f";
     ctx.strokeText(S.msg, W/2, H*0.24); ctx.fillText(S.msg, W/2, H*0.24);
   }
@@ -516,6 +590,16 @@ function countdown(n, done){
 function play(){
   screen(null);
   S = newState(); running = false;
+  const inv = getInv();
+  if(inv.p_towel){ S.lives++; }
+  if(inv.p_slippers){ S.shield = 1; }
+  if(inv.p_magnet){ S.magnet = true; }
+  if(inv.p_double){ S.double = true; }
+  S.shampoo = Math.min(3, inv.p_shampoo || 0);
+  setInv({});
+  const pw = $(".g-powers"); pw.classList.toggle("on", S.shampoo > 0); pw.querySelector("b").textContent = S.shampoo;
+  const used = [inv.p_towel&&"❤️ לב נוסף", inv.p_slippers&&"🩴 כפכפים", inv.p_magnet&&"🧲 מגנט", inv.p_double&&"💰 דאבל", S.shampoo&&`🧴 x${S.shampoo}`].filter(Boolean);
+  if(used.length) setTimeout(()=>flash(used.join(" · "), 1.6), 2300);
   startLoop();
   countdown(3, ()=>{ running = true; });
 }
@@ -524,16 +608,93 @@ function end(won){
   const sc = score();
   $(".end-t").textContent = won ? "הגעת לסאונה! 🧖🔥" : "נתפסת! 🧴🧴";
   $(".end-p").textContent = won
-    ? (S.hits === 0 ? "בלי החלקה אחת! המציל מוריד בפניך את הכובע 🎩" : `ברחת מ${CHASER_NAME} עם ${LIVES - S.hits} לבבות. חפיפה נדחתה!`)
-    : `${CHASER_NAME} תפס אותך ועשה לך חפיפה מלאה. עם מרכך. פעמיים.`;
+    ? (S.hits === 0 ? "בלי החלקה אחת! המציל מוריד בפניך את הכובע 🎩" : `ברחת מ${CHASER_NAME} עם ${S.lives - S.hits} לבבות. חפיפה נדחתה!`)
+    : `${CHASER_NAME} תפסה אותך ועשתה לך חפיפה מלאה. עם מרכך. פעמיים.`;
   $(".end-s").textContent = sc;
   $(".end-d").textContent = `🔥 ${S.fire} אש · ${Math.round(progress()*100)}% מהמסדרון`;
   const inp = $(".g-save input"); inp.value = lsGet("sauna_game_name") || lsGet("sauna_name") || "";
   $(".g-save").style.display = sc > 0 ? "flex" : "none";
   $(".g-save button").disabled = false;
   lastScore = sc; lastWon = won; myName = "";
+  $(".g-powers").classList.remove("on");
+  const earn = Math.min(250, S.fire * (S.double ? 2 : 1) + (won ? 30 : 0));
+  $(".end-e").textContent = earn ? "מעביר לארנק…" : "";
+  if(earn){
+    rpc("sauna_wallet_award", {p_token:TOKEN, p_coins:earn})
+      .then(total=>{ wallet.coins = total; $(".end-e").textContent = `+${earn} 🔥 נכנסו לארנק (יש לך ${total}) 🛒`; paintWallet(); })
+      .catch(err=>{ $(".end-e").textContent = errText(err); });
+  }
   setTimeout(()=>screen("end"), 700);
   loadLB();
+}
+
+/* ---------- Wallet & shop ---------- */
+let wallet = {coins:0, owned:[], look:{}};
+let look = {};
+function getInv(){ try{ return JSON.parse(lsGet("sauna_inv") || "{}") || {}; }catch(e){ return {}; } }
+function setInv(v){ lsSet("sauna_inv", JSON.stringify(v)); }
+async function loadWallet(){
+  try{
+    const r = await rpc("sauna_wallet_get", {p_token:TOKEN});
+    const w = Array.isArray(r) ? r[0] : r;
+    if(w){ wallet = {coins:w.coins, owned:w.owned||[], look:w.look||{}}; look = wallet.look; }
+  }catch(e){}
+  paintWallet();
+}
+function paintWallet(){
+  root.querySelectorAll(".wal").forEach(e=>e.textContent = wallet.coins);
+  const inv = getInv();
+  const parts = Object.keys(inv).filter(k=>inv[k]>0 && ITEMS[k]).map(k=>ITEMS[k].e + (inv[k]>1?`x${inv[k]}`:""));
+  $(".inv-line").textContent = parts.length ? "מוכן לריצה הבאה: " + parts.join(" ") : "";
+  if($('[data-s="shop"]').classList.contains("on")) renderShop();
+}
+function renderShop(){
+  $(".g-preview").innerHTML = figureHTML(look, "", true);
+  const inv = getInv();
+  root.querySelectorAll(".g-items").forEach(sec=>{
+    const slot = sec.dataset.sec;
+    sec.innerHTML = Object.entries(ITEMS).filter(([,it])=>it.s===slot).map(([k,it])=>{
+      const icon = it.e || (it.c ? `<span style="display:inline-block;width:34px;height:18px;border-radius:4px;background:${it.c}"></span>`
+                                 : `<span style="display:inline-block;width:30px;height:18px;background:#e8d7b0;clip-path:polygon(50% 0,100% 100%,0 100%)"></span>`);
+      let btn;
+      if(slot === "power"){
+        const have = inv[k] || 0, full = have >= (it.max||1);
+        btn = `<span class="g-inv">${have ? `יש לך: ${have}` : "&nbsp;"}</span>
+               <button data-buy="${k}" ${full || wallet.coins < it.p ? "disabled":""}>${full ? "מלא ✔" : `קנה · ${it.p}🔥`}</button>`;
+      } else if(wallet.owned.includes(k)){
+        btn = look[slot] === k ? `<button class="off" data-wear="${slot}" data-item="">להוריד</button>`
+                               : `<button class="wear" data-wear="${slot}" data-item="${k}">ללבוש</button>`;
+      } else {
+        btn = `<button data-buy="${k}" ${wallet.coins < it.p ? "disabled":""}>קנה · ${it.p}🔥</button>`;
+      }
+      return `<div class="g-item ${look[slot]===k?"on":""}"><span class="ie">${icon}</span><span>${it.n}</span>${it.d?`<span class="id">${it.d}</span>`:""}${btn}</div>`;
+    }).join("");
+  });
+}
+async function buy(k){
+  const it = ITEMS[k]; if(!it) return;
+  try{
+    const left = await rpc("sauna_buy", {p_token:TOKEN, p_item:k});
+    wallet.coins = left;
+    if(it.s === "power"){ const inv = getInv(); inv[k] = (inv[k]||0) + 1; setInv(inv); toast(`${it.e} ${it.n} מחכה לך בריצה הבאה!`); }
+    else { wallet.owned.push(k); look = Object.assign({}, look, {[it.s]:k}); wallet.look = look; toast(`קנית ${it.n}! תראה איך זה יושב עליך 😎`); }
+  }catch(e){ toast(errText(e), true); }
+  paintWallet(); renderShop();
+}
+async function wear(slot, k){
+  try{
+    const lk = await rpc("sauna_equip", {p_token:TOKEN, p_slot:slot, p_item:k||null});
+    look = lk || {}; wallet.look = look;
+  }catch(e){ toast(errText(e), true); }
+  renderShop();
+}
+function throwShampoo(){
+  if(!S || !running || S.over || S.paused || S.shampoo <= 0) return;
+  S.shampoo--;
+  const pw = $(".g-powers"); pw.querySelector("b").textContent = S.shampoo; if(!S.shampoo) pw.classList.remove("on");
+  S.chaserSlip = S.t + 2.2;
+  if(S.hits > 0){ S.hits--; flash(`${CHASER_NAME} החליקה על השמפו! 😂 +❤️`, 1.4); }
+  else { S.fire += 5; flash(`${CHASER_NAME} החליקה על השמפו! 😂 +5🔥`, 1.4); }
 }
 
 /* ---------- Leaderboard ---------- */
@@ -571,6 +732,7 @@ function open(){
   startLoop();
   screen("start");
   loadLB();
+  loadWallet();
 }
 function close(){
   running = false; cancelAnimationFrame(raf);
@@ -583,8 +745,15 @@ root.addEventListener("click", async e=>{
     if(a.dataset.a === "play") play();
     if(a.dataset.a === "close") close();
     if(a.dataset.a === "resume"){ screen(null); countdown(2, ()=>{ S.paused = false; }); }
+    if(a.dataset.a === "shop"){ screen("shop"); renderShop(); loadWallet(); }
+    if(a.dataset.a === "back"){ screen(S && S.over ? "end" : "start"); paintWallet(); }
+    if(a.dataset.a === "shampoo"){ throwShampoo(); }
     return;
   }
+  const b = e.target.closest("[data-buy]");
+  if(b){ b.disabled = true; buy(b.dataset.buy); return; }
+  const w = e.target.closest("[data-wear]");
+  if(w){ wear(w.dataset.wear, w.dataset.item); return; }
   if(e.target.closest(".g-close")){
     if(running && !S.over){ S.paused = true; screen("pause"); } else close();
     return;
