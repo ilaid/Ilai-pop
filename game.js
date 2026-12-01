@@ -11,7 +11,9 @@
 const CHASER_NAME = "הרודפת";      // ← שם הדמות שרודפת (בינתיים)
 const DURATION    = 60;            // seconds until the sauna door shows up
 const LIVES       = 2;             // two lives (+1 per extra life bought, for one run)
-const SWIMS       = [19, 40];      // when the starting blocks reach you
+const SWIMS       = [22];          // run-second when the starting blocks reach you
+const POOL_LEN    = 50;            // metres to swim
+const SWIM_TIME   = 20;            // seconds to reach the end (success = bonus life)
 const LANE        = 1.5;           // lane spacing (world units)
 const HALF        = 2.4;           // corridor half width
 const WALL        = 3.5, RIDGE = 4.5;
@@ -87,10 +89,10 @@ const css = `
 #game .g-msg.on{opacity:1}
 #game .g-swim{position:absolute;left:0;right:0;bottom:4%;z-index:3;display:none;text-align:center;pointer-events:none}
 #game .g-swim.on{display:block}
-#game .g-swim-t{font-weight:900;font-size:clamp(26px,8vw,44px);color:#fff;-webkit-text-stroke:5px #0a4d8c;paint-order:stroke fill;animation:gpulse .35s infinite alternate}
+#game .g-swim-t{font-weight:900;font-size:clamp(20px,6.2vw,38px);padding:0 10px;color:#fff;-webkit-text-stroke:5px #0a4d8c;paint-order:stroke fill;animation:gpulse .35s infinite alternate}
 @keyframes gpulse{to{transform:scale(1.08)}}
 #game .g-air{margin:10px auto 0;width:min(80%,360px);height:22px;border-radius:12px;background:#0b1f4daa;border:3px solid #fff;overflow:hidden;direction:ltr}
-#game .g-air i{display:block;height:100%;width:60%;background:linear-gradient(90deg,#e2262d,#ffd21f 35%,#17a34a 70%)}
+#game .g-air i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1aa3ff,#7fe0ff);transition:width .1s}
 #game .g-swim-n{margin-top:6px;font-weight:900;font-size:18px;color:#fff;-webkit-text-stroke:3px #0a4d8c;paint-order:stroke fill}
 #game .g-nogl{color:#c8161d;font-weight:800;margin-top:8px}
 `;
@@ -106,7 +108,7 @@ root.innerHTML = `
     <div class="g-row"><span class="g-fire">🔥 0</span><span class="g-hearts"></span></div>
     <div class="g-msg"></div>
   </div>
-  <div class="g-swim"><div class="g-swim-t">👆 תלחץ מהר! לא לטבוע!</div><div class="g-air"><i></i></div><div class="g-swim-n"></div></div>
+  <div class="g-swim"><div class="g-swim-t">👆 תלחץ מהר – תגיע לקצה!</div><div class="g-air"><i></i></div><div class="g-swim-n"></div></div>
   <button class="g-close" aria-label="סגור">✕</button>
   <div class="g-count"></div>
   <div class="g-powers"><button data-a="shampoo" aria-label="לשפוך שמפו">🧴<b>0</b></button></div>
@@ -119,7 +121,7 @@ root.innerHTML = `
       <div>👆 החלקת אצבע למעלה = <b>קפיצה</b> (שלוליות, נחשולים, שלט "רטוב", סבון)</div>
       <div>👇 למטה = <b>החלקה</b> (מתחת לברזנט שנפל)</div>
       <div>👈 👉 ימינה / שמאלה = <b>לזוז מסלול</b></div>
-      <div>🏊 <b>אדני זינוק!</b> קופצים לבריכה – <b>לוחצים על המסך הכי מהר שאפשר</b> כדי לא לטבוע</div>
+      <div>🏊 <b>אדני זינוק!</b> קופצים לבריכה – <b>לוחצים על המסך הכי מהר שאפשר</b> ושוחים 50 מטר ב-20 שניות. מצליחים? <b>בונוס ❤️ חיים!</b></div>
       <div>🧼 <b>סבון מהרודפת:</b> רואים עיגול אדום במסלול שלך? לזוז או לקפוץ!</div>
       <div>🩴 <b>זריקת כפכף של אילן!</b> לזוז מסלול או להתכופף 👇</div>
       <div>🔥 תאסוף אש בדרך = נקודות + כסף לחנות 🛒</div>
@@ -332,16 +334,51 @@ function buildSaunaWall(){
 }
 function buildPool(){
   pool = new THREE.Group();
-  const waterTex = canvasTex(256, 256, (g,w,h)=>{
-    g.fillStyle = "#1d8fe0"; g.fillRect(0,0,w,h);
-    for(let i=0;i<60;i++){ g.strokeStyle = `rgba(255,255,255,${0.15+Math.random()*0.25})`; g.lineWidth = 2+Math.random()*3;
-      const x = Math.random()*w, y = Math.random()*h; g.beginPath(); g.moveTo(x,y); g.bezierCurveTo(x+15,y-8,x+30,y+8,x+45,y); g.stroke(); }
-  }, 3, 20);
-  pool.userData.tex = waterTex;
-  const water = new THREE.Mesh(new THREE.PlaneGeometry(HALF*2, 120), new THREE.MeshPhongMaterial({map:waterTex, shininess:100}));
-  water.rotation.x = -Math.PI/2; water.position.set(0, 0.06, -50); pool.add(water);
-  const red = lam(0xe2262d), white = lam(0xffffff);
-  for(const x of [-LANE/2, LANE/2]) for(let z=8, i=0; z>-100; z-=0.5, i++) pool.add(part(G.sph, i%4<2 ? red : white, 0.07, 0.07, 0.07, x, 0.12, z));
+  const L = POOL_LEN + 12;
+  // pool seen from above: light-blue tiles, dark lane stripes, caustics
+  const tex = canvasTex(512, 512, (g,w,h)=>{
+    g.fillStyle = "#4fb8e6"; g.fillRect(0,0,w,h);
+    g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = 2;
+    for(let i=0;i<=16;i++){ g.beginPath(); g.moveTo(i*w/16,0); g.lineTo(i*w/16,h); g.stroke(); g.beginPath(); g.moveTo(0,i*h/16); g.lineTo(w,i*h/16); g.stroke(); }
+    g.fillStyle = "#123a6b";
+    for(const u of [0.1875, 0.5, 0.8125]) g.fillRect(u*w - 14, 0, 28, h);
+    for(let i=0;i<70;i++){ g.strokeStyle = `rgba(255,255,255,${0.12+Math.random()*0.22})`; g.lineWidth = 2+Math.random()*3;
+      const x = Math.random()*w, y = Math.random()*h; g.beginPath(); g.moveTo(x,y); g.bezierCurveTo(x+20,y-10,x+40,y+10,x+60,y); g.stroke(); }
+  }, 1, L/8);
+  const water = new THREE.Mesh(new THREE.PlaneGeometry(HALF*2, L), new THREE.MeshPhongMaterial({map:tex, shininess:140, specular:0xffffff}));
+  water.rotation.x = -Math.PI/2; water.position.set(0, 0.03, -L/2); pool.add(water);
+  const spark = canvasTex(256, 256, (g,w,h)=>{ for(let i=0;i<90;i++){ g.fillStyle = `rgba(255,255,255,${0.3+Math.random()*0.6})`; g.beginPath(); g.arc(Math.random()*w, Math.random()*h, 1+Math.random()*2.5, 0, 7); g.fill(); } }, 2, L/6);
+  const sp = new THREE.Mesh(new THREE.PlaneGeometry(HALF*2, L), new THREE.MeshBasicMaterial({map:spark, transparent:true, opacity:0.55, blending:THREE.AdditiveBlending, depthWrite:false}));
+  sp.rotation.x = -Math.PI/2; sp.position.set(0, 0.05, -L/2); pool.add(sp);
+  pool.userData.spark = spark;
+  // white tiled deck + blue edge line where you dive in
+  pool.add(part(G.box, lam(0xf4f4f0), HALF*2, 0.06, 1.4, 0, 0.0, 0.7));
+  pool.add(part(G.box, lam(0x7fb8e0), HALF*2, 0.07, 0.18, 0, 0.01, 0.05));
+  // lane ropes (red & white floats) – one instanced mesh
+  const per = Math.floor(L/0.42), ropes = [-LANE/2, LANE/2];
+  const beads = new THREE.InstancedMesh(G.sph, new THREE.MeshLambertMaterial({color:0xffffff}), per*ropes.length);
+  const mtx = new THREE.Matrix4(), col = new THREE.Color();
+  let n = 0;
+  for(const x of ropes) for(let i=0;i<per;i++){
+    mtx.makeScale(0.09, 0.07, 0.17); mtx.setPosition(x, 0.08, -i*0.42);
+    beads.setMatrixAt(n, mtx); beads.setColorAt(n, col.setHex(i % 10 < 7 ? 0xe2264a : 0xffffff)); n++;
+  }
+  pool.add(beads);
+  // pennant flags across the hall
+  const flagM = new THREE.MeshBasicMaterial({color:0x111111, side:THREE.DoubleSide}), flagG = new THREE.CircleGeometry(0.2, 3);
+  for(let z=-5; z>-L; z-=12){
+    pool.add(part(G.box, lam(0xdddddd), HALF*2, 0.015, 0.015, 0, 2.75, z));
+    for(let i=0;i<9;i++){ const f = new THREE.Mesh(flagG, flagM); f.rotation.z = -Math.PI/2; f.position.set(-HALF + 0.3 + i*0.52, 2.6, z); pool.add(f); }
+  }
+  // finish wall
+  const fin = new THREE.Group(); fin.position.z = -POOL_LEN - 0.4;
+  fin.add(part(G.box, lam(0xf4f4f0), HALF*2, 1.0, 0.3, 0, 0.1, 0));
+  fin.add(part(G.box, lam(0xffd21f), HALF*2 - 0.4, 0.4, 0.05, 0, 0.25, 0.17));
+  const ft = textSprite("🏁 סיום 🏁", "#ffffff", "#0a4d8c", 0.55); ft.position.set(0, 1.4, 0); fin.add(ft);
+  pool.add(fin);
+  // splashes
+  pool.userData.splash = [];
+  for(let i=0;i<6;i++){ const s = emojiSprite("💦", 0.5); s.visible = false; scene.add(s); pool.userData.splash.push({s, t:0}); }
   pool.visible = false; scene.add(pool);
 }
 
@@ -435,7 +472,7 @@ function applyLook(H, lk){
 function animHuman(H, t, speed, opts){
   opts = opts || {};
   if(opts.swim){
-    H.body.rotation.x = -Math.PI/2*0.92; H.body.position.y = 0.3;
+    H.body.rotation.x = Math.PI/2*0.92; H.body.position.y = 0.3;
     H.arms[0].rotation.x = t*9; H.arms[1].rotation.x = t*9 + Math.PI;
     H.legs[0].rotation.x = Math.sin(t*16)*0.35; H.legs[1].rotation.x = -Math.sin(t*16)*0.35;
     return;
@@ -458,11 +495,11 @@ function newState(){
     fire:0, objs:[], spawn:1.1, msgUntil:0, shake:0, over:false, won:false, paused:false,
     lives:LIVES, shield:0, magnet:false, double:false, shampoo:0,
     chaserDist:2.4, chaserX:0.6, chaserSlip:0, soapUntil:0, nextSoap:0, pendingSoap:[],
-    swim:null, blocksSpawned:SWIMS.map(()=>false), doorZ:null };
+    swim:null, blocksSpawned:SWIMS.map(()=>false), doorZ:null, rt:0 };
 }
 function flash(m, d){
   const el = $(".g-msg"); el.textContent = m; el.classList.add("on");
-  if(S) S.msgUntil = S.t + (d || 1);
+  if(S) S.msgUntil = S.rt + (d || 1);
 }
 
 /* ---------- Objects ---------- */
@@ -501,15 +538,17 @@ function addObj(k, lane, z, extra){
     const c = new THREE.Mesh(G.circle, M.warn); c.rotation.x = -Math.PI/2; c.scale.set(0.6, 1.4, 1); c.position.y = 0.03; m.add(c);
     const s = emojiSprite("🧼", 0.5); s.position.set(0, 0.45, 0); m.add(s);
   } else if(k === "blocks"){
+    const steel = new THREE.MeshPhongMaterial({color:0xb9bec4, shininess:80});
     for(const l of [-1,0,1]){
       const g = new THREE.Group(); g.position.x = l*LANE;
-      g.add(part(G.box, M.block, 0.8, 0.55, 0.7, 0, 0.27, 0));
-      const top = part(G.box, M.blockTop, 0.82, 0.08, 0.75, 0, 0.6, 0.05); top.rotation.x = 0.2; g.add(top);
-      const n = textSprite(String(l+2), "#ffffff", "#1546a8", 0.35); n.position.set(0, 0.35, 0.45); g.add(n);
+      g.add(part(G.box, steel, 0.5, 0.08, 0.32, 0, 0.04, 0.25));           // base plate
+      g.add(part(G.box, steel, 0.14, 0.85, 0.12, 0, 0.42, 0));             // post
+      g.add(part(G.box, steel, 0.5, 0.03, 0.03, 0, 0.62, 0.02));           // handle bar
+      const top = part(G.box, M.blockTop, 0.62, 0.06, 0.55, 0, 0.88, -0.05); top.rotation.x = 0.18; g.add(top);
+      const n = textSprite(String(l+5), "#1546a8", "#ffffff", 0.28); n.position.set(0, 0.5, 0.12); g.add(n);
       m.add(g);
     }
-    const t = textSprite("🏊 קפיצה לבריכה!", "#ffffff", "#0a4d8c", 0.5); t.position.set(0, 1.7, 0); m.add(t);
-    m.add(part(G.box, M.poolEdge, HALF*2, 0.02, 1.4, 0, 0.02, -1.0));
+    const t = textSprite("🏊 קפיצה לבריכה!", "#ffffff", "#0a4d8c", 0.5); t.position.set(0, 1.8, 0); m.add(t);
   }
   scene.add(m);
   S.objs.push(o);
@@ -526,7 +565,7 @@ function clearObjs(){ if(!S) return; for(const o of S.objs) removeObj(o); S.objs
 function inSwimWindow(){
   for(let i=0;i<SWIMS.length;i++){
     const arrive = SWIMS[i];
-    if(S.t > arrive + SPAWN_Z/S.v - 2.2 && S.t < arrive + 7.5) return true;
+    if(S.t > arrive + SPAWN_Z/S.v - 2.2 && S.t < arrive + 1.5) return true;
   }
   return false;
 }
@@ -621,45 +660,61 @@ function score(){
   return Math.min(3000, S.fire*10 + Math.floor(progress()*300) + (S.won ? 500 + Math.max(0, S.lives - S.hits)*150 : 0));
 }
 
-/* ---------- Swimming ---------- */
-function startSwim(i){
+/* ---------- Swimming: reach the end in time = bonus life ---------- */
+function startSwim(){
   clearObjs();
-  const hard = i === SWIMS.length - 1;
-  S.swim = { i, t0:S.t, dur: hard ? 6 : 5, air:0.75, drain: hard ? 0.5 : 0.42, taps:0 };
+  S.swim = { phase:"dive", t:0, dist:0, v:0, taps:0, ph:0 };
   S.lane = 0; S.xv = 0; S.jy = 0; S.vy = 0; S.slideUntil = 0; S.soapUntil = 0; S.pendingSoap = [];
   S.inv = 0; S.slipUntil = 0;
-  pool.visible = true;
+  pool.visible = true; pool.position.z = -0.6;
   $(".g-swim").classList.add("on");
-  flash(`🏊 לבריכה! ${CHASER_NAME} לא יודעת לשחות 😂`, 1.3);
+  $(".g-air i").style.width = "0%";
+  flash(`🏊 שחה ${POOL_LEN} מטר ב-${SWIM_TIME} שניות = בונוס ❤️!`, 1.8);
 }
 function swimTap(){
-  if(!S.swim) return;
-  S.swim.air = Math.min(1, S.swim.air + 0.075); S.swim.taps++; S.swim.splash = S.t;
+  const sw = S.swim; if(!sw) return;
+  sw.taps++;
+  if(sw.phase !== "swim") return;
+  sw.v = Math.min(4.4, sw.v + 0.85);
+  const sp = pool.userData.splash.find(x=>x.t <= 0) || pool.userData.splash[0];
+  sp.t = 0.35; sp.s.visible = true; sp.s.position.set(rnd(-0.4,0.4), 0.35, rnd(-1.2,-0.4));
 }
-function endSwim(drowned){
+function endSwim(ok){
   S.swim = null; pool.visible = false;
   $(".g-swim").classList.remove("on");
-  S.spawn = 1.2;
-  if(drowned) hit("drown"); else flash("🏊 יצאת מהבריכה! יאללה!", 1);
+  pool.userData.splash.forEach(x=>{ x.t = 0; x.s.visible = false; });
+  S.spawn = 1.4; S.chaserDist = 7; S.inv = S.t + 1;
+  if(ok){ S.lives++; flash("🏁 הצלחת! בונוס: ❤️ +1 חיים!", 1.8); }
+  else flash("⏱️ לא הספקת… בלי בונוס. ממשיכים!", 1.6);
+}
+function updateSwim(dt){
+  const sw = S.swim;
+  sw.t += dt;
+  if(sw.phase === "dive"){
+    if(sw.t >= 0.7){ sw.phase = "swim"; sw.t = 0; sw.v = 1.2; }
+    S.v = 6;
+  } else {
+    sw.v *= Math.exp(-2.5*dt);
+    sw.dist += sw.v*dt;
+    sw.ph += dt*(0.5 + sw.v*0.45);
+    S.v = sw.v;
+    const left = SWIM_TIME - sw.t;
+    $(".g-air i").style.width = Math.min(100, sw.dist/POOL_LEN*100) + "%";
+    $(".g-swim-n").textContent = `${Math.floor(sw.dist)}/${POOL_LEN} מ׳ · ⏱️ ${Math.max(0, Math.ceil(left))}`;
+    if(sw.dist >= POOL_LEN) endSwim(true);
+    else if(left <= 0) endSwim(false);
+  }
+  if(S.swim) pool.position.z = -0.6 + sw.dist;
+  for(const x of pool.userData.splash){ if(x.t > 0){ x.t -= dt; x.s.position.y += dt*1.5; if(x.t <= 0) x.s.visible = false; } }
 }
 
 /* ---------- Update ---------- */
 function update(dt){
+  S.rt += dt;
+  if(S.rt > S.msgUntil) $(".g-msg").classList.remove("on");
+  if(S.swim){ updateSwim(dt); return; }
   S.t += dt;
-  if(S.t > S.msgUntil) $(".g-msg").classList.remove("on");
-  if(S.swim){
-    const sw = S.swim;
-    S.v = 6;
-    sw.drain += dt * 0.03;
-    sw.air -= sw.drain * dt;
-    const left = sw.dur - (S.t - sw.t0);
-    $(".g-air i").style.width = Math.max(0, sw.air*100) + "%";
-    $(".g-swim-n").textContent = `עוד ${Math.max(0, Math.ceil(left))} שניות · ${sw.taps} לחיצות`;
-    if(sw.air <= 0) endSwim(true);
-    else if(left <= 0) endSwim(false);
-    return;
-  }
-  S.v = 15 + S.t*0.18;
+  S.v = 21 + S.t*0.26;
   const d = S.v*dt;
   S.xv += (S.lane*LANE - S.xv) * Math.min(1, dt*14);
   if(S.jy > 0 || S.vy > 0){ S.vy -= 19*dt; S.jy = Math.max(0, S.jy + S.vy*dt); if(S.jy === 0) S.vy = 0; }
@@ -668,7 +723,7 @@ function update(dt){
   }
   if(S.t < DURATION - 4 && !inSwimWindow()){
     S.spawn -= dt;
-    if(S.spawn <= 0){ spawnPattern(); S.spawn = Math.max(0.45, 1.05 - S.t*0.011) + Math.random()*0.3; }
+    if(S.spawn <= 0){ spawnPattern(); S.spawn = Math.max(0.4, 0.92 - S.t*0.009) + Math.random()*0.25; }
   }
   // soap attacks: warn in your lane, then the bar flies from behind
   if(S.t < S.soapUntil && S.t >= S.nextSoap && S.t > S.chaserSlip){
@@ -690,7 +745,7 @@ function update(dt){
   for(const o of S.objs){
     const pz = o.z;
     if(o.k === "soap") o.z -= 26*dt;
-    else if(o.k === "flip") o.z += d + 9*dt;
+    else if(o.k === "flip") o.z += d + 11*dt;
     else if(o.k !== "warn") o.z += d;
     o.mesh.position.z = o.z;
     if(o.spinner){ o.spinner.rotation.x += dt*(o.k==="soap"?14:12); o.spinner.rotation.y += dt*6; }
@@ -703,7 +758,7 @@ function update(dt){
       continue;
     }
     if(o.k === "warn"){ if(S.t > o.until) o.done = true; o.mesh.visible = Math.floor(S.t*10)%2===0; continue; }
-    if(o.k === "blocks"){ if(pz < -0.5 && o.z >= -0.5){ o.done = true; startSwim(o.swimIdx); return; } continue; }
+    if(o.k === "blocks"){ pool.visible = true; pool.position.z = o.z - 0.6; if(pz < -0.5 && o.z >= -0.5){ o.done = true; startSwim(); return; } continue; }
     if(o.k === "soap"){ if(pz > 0 && o.z <= 0){ o.done = true; if(same && S.jy < 0.4) hit("soap"); } continue; }
     if(pz < 0 && o.z >= 0){
       o.done = true;
@@ -740,16 +795,26 @@ function render3D(dt){
     floorTex.offset.y += d / (TILE_ROWS*TILE_SIZE);
     wallTex.offset.x -= d / 6;
     for(const f of frames){ f.position.z += d; if(f.position.z > 9) f.position.z -= frames.length*3; }
-    if(S.swim) pool.userData.tex.offset.y += dt*0.6;
+    if(pool.visible) pool.userData.spark.offset.y += dt*0.25;
   }
   const swimming = !!(S && S.swim);
   const px = S ? S.xv : 0;
   player.root.position.set(px, S ? S.jy : 0, 0);
   player.root.rotation.y = Math.PI;
   if(swimming){
-    player.root.position.y = -(1 - S.swim.air)*0.5 + Math.sin(t*6)*0.05;
-    animHuman(player, t, 0, {swim:true});
+    const sw = S.swim;
     player.root.rotation.z = 0;
+    if(sw.phase === "dive"){
+      const p = Math.min(1, sw.t/0.7);
+      animHuman(player, t, 0, {});
+      player.body.rotation.x = Math.PI/2*0.92*p; player.body.position.y = 0.3*p;
+      player.arms[0].rotation.x = player.arms[1].rotation.x = -3.0;
+      player.root.position.y = Math.sin(Math.PI*p)*1.2 + 0.9*(1-p);
+    } else {
+      animHuman(player, sw.ph, 0, {swim:true});
+      player.body.position.y = 0.05;
+      player.root.position.y = Math.sin(t*7)*0.04;
+    }
   } else {
     animHuman(player, t, moving ? 13 : 3, {slide: !!(S && S.t < S.slideUntil), air: !!(S && S.jy > 0.05)});
     player.root.rotation.z = (S && S.t < S.slipUntil) ? Math.sin((S.slipUntil - S.t)*18)*0.35 : 0;
@@ -769,7 +834,7 @@ function render3D(dt){
   const cx = px*0.6;
   let shx = 0, shy = 0;
   if(S && S.shake > 0){ shx = (Math.random()-0.5)*0.25; shy = (Math.random()-0.5)*0.2; }
-  if(swimming){ camera.position.set(cx + shx, 3.4 + shy, 4.4); camera.lookAt(cx, -0.2, -2.6); }
+  if(swimming){ camera.position.set(cx + shx, 2.9 + shy, 3.6); camera.lookAt(cx, -0.6, -2.2); }
   else if(!S){ camera.position.set(1.6, 2.2, 3.6); camera.lookAt(0, 1.1, 0); }   // menu: look at your character
   else { camera.position.set(cx + shx, 3.0 + shy + S.jy*0.25, 5.4); camera.lookAt(cx, 0.9, -6); }
   if(!S) player.root.rotation.y = Math.PI + Math.sin(t*0.6)*0.6;
