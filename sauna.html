@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="2026-12-01-7">
+<meta name="app-version" content="2026-12-01-8">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>סאונה רמת נגב – הרשמה</title>
@@ -227,6 +227,9 @@ body{
 .join-btn{display:block;width:calc(100% - 28px);margin:0 14px 14px;border:none;border-radius:12px;padding:12px;font-family:inherit;font-weight:900;font-size:17px;cursor:pointer;color:#3a2200;background:var(--yellow);box-shadow:0 3px 0 #b07600}
 .join-btn.login{background:#fff;border:2px solid var(--navy);color:var(--navy);box-shadow:none;font-size:15px}
 .in-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px;background:#effcf3;color:var(--ok);border:2px solid var(--ok)}
+.price-row{display:flex;align-items:center;gap:8px;padding:5px 0;border-bottom:1px dashed #e2cfa9;font-weight:700}
+.price-row span{flex:1}
+.price-row input[type=number]{width:80px;border:2px solid #d9c59f;border-radius:10px;padding:5px;font-family:inherit}
 .full-msg,.past-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px}
 .full-msg{background:#ffe1e1;color:var(--red)}
 .past-msg{background:#eee;color:#777}
@@ -267,6 +270,16 @@ footer{margin-top:30px;text-align:center}
 </head>
 <body>
 <div class="acct-bar" id="acctBar"></div>
+<div class="auth-bg" id="priceBg">
+  <div class="auth-box" style="max-width:460px;max-height:90vh;overflow:auto">
+    <h3 style="font-weight:900;color:var(--navy);margin-bottom:8px">🛒 מחירים בחנות (מנהל)</h3>
+    <p class="auth-note">מחיר ב-🔥. מורידים ✔ כדי להסתיר פריט מהחנות.</p>
+    <label style="display:flex;align-items:center;gap:8px;font-weight:800;margin:8px 0">🎯 פרס לכל משימה יומית: <input id="missionReward" type="number" min="0" max="1000" style="width:90px;border:2px solid #d9c59f;border-radius:10px;padding:6px"></label>
+    <div id="priceList"></div>
+    <button type="button" id="priceSave" class="join-btn" style="width:100%;margin:12px 0 0">שמירה 💾</button>
+    <button type="button" class="auth-cancel" id="priceCancel">ביטול</button>
+  </div>
+</div>
 <div class="auth-bg" id="authBg">
   <div class="auth-box">
     <div class="auth-tabs"><button data-tab="login" class="on">כניסה</button><button data-tab="register">משתמש חדש</button></div>
@@ -279,7 +292,7 @@ footer{margin-top:30px;text-align:center}
     </form>
   </div>
 </div>
-<div class="admin-bar" id="adminBar">🛠️ מצב מנהל – אפשר לבטל סאונות ולמחוק אנשים <button id="adminReset">🔑 איפוס סיסמה</button><button id="adminOut">יציאה</button></div>
+<div class="admin-bar" id="adminBar">🛠️ מצב מנהל – אפשר לבטל סאונות ולמחוק אנשים <button id="adminReset">🔑 איפוס סיסמה</button><button id="adminPrices">🛒 מחירים</button><button id="adminOut">יציאה</button></div>
 <div class="wrap">
 
   <!-- ===== Banner ===== -->
@@ -331,7 +344,7 @@ footer{margin-top:30px;text-align:center}
   <div class="countdown" id="countdown">טוען…</div>
   <button class="game-cta" id="gameOpen">
     <span class="gc-e">🏃‍♂️💨</span>
-    <span><b>משחק: ברח לסאונה!</b><small>חדש: תלת־ממד! 🏊 בריכה עם בונוס חיים, 🧼 סבונים, 🧑 דמות משלך · הרודפת עם שמפו ומרכך אחריך 🧴🧴</small></span>
+    <span><b>משחק: ברח לסאונה!</b><small>2 דקות · 🏊 בריכות · 🧼 סבונים · 👑 אילן בסוף · 🎯 משימות יומיות · 🔊 צלילים</small></span>
     <span class="gc-go">שחק ▶</span>
   </button>
 
@@ -944,6 +957,39 @@ document.getElementById("adminReset").onclick = async ()=>{
   catch(e){ toast(errText(e), true); }
 };
 paintAcct(); loadMe();
+
+/* ===== Shop prices (from the server; admin can edit) ===== */
+let MISSION_REWARD = 40;
+async function loadPrices(){
+  try{
+    const rows = await rpc("sauna_shop", {});
+    for(const r of rows){ if(ITEMS[r.item]){ ITEMS[r.item].p = r.price; ITEMS[r.item].off = !r.enabled; } MISSION_REWARD = r.mission_reward; }
+  }catch(e){}
+}
+loadPrices();
+document.getElementById("adminPrices").onclick = async ()=>{
+  await loadPrices();
+  document.getElementById("missionReward").value = MISSION_REWARD;
+  document.getElementById("priceList").innerHTML = Object.entries(ITEMS).map(([k,it])=>`
+    <div class="price-row"><span>${it.e || "🧺"} ${esc(it.n)}</span>
+      <input type="number" min="0" max="100000" data-pk="${k}" value="${it.p}">
+      <input type="checkbox" data-pe="${k}" ${it.off ? "" : "checked"} aria-label="מוצג בחנות"></div>`).join("");
+  document.getElementById("priceBg").classList.add("on");
+};
+document.getElementById("priceCancel").onclick = ()=>document.getElementById("priceBg").classList.remove("on");
+document.getElementById("priceSave").onclick = async ()=>{
+  const items = Object.keys(ITEMS).map(k=>({
+    item:k,
+    price: parseInt(document.querySelector(`[data-pk="${k}"]`).value, 10) || 0,
+    enabled: document.querySelector(`[data-pe="${k}"]`).checked
+  }));
+  try{
+    await rpc("sa_admin_prices", {p_pin:ADMIN_PIN, p_items:items, p_mission_reward: parseInt(document.getElementById("missionReward").value, 10) || 0});
+    await loadPrices();
+    document.getElementById("priceBg").classList.remove("on");
+    toast("המחירים נשמרו 💾");
+  }catch(e){ toast(errText(e), true); }
+};
 
 /* ===== Admin (main phone only) ===== */
 async function adminLogin(){

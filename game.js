@@ -9,11 +9,23 @@
 
 /* ---------- Settings (easy to change) ---------- */
 const CHASER_NAME = "הרודפת";      // ← שם הדמות שרודפת (בינתיים)
-const DURATION    = 60;            // seconds until the sauna door shows up
+const DURATION    = 120;           // seconds until the sauna door shows up (2 minutes)
 const LIVES       = 2;             // two lives (+1 per extra life bought, for one run)
-const SWIMS       = [22];          // run-second when the starting blocks reach you
-const POOL_LEN    = 50;            // metres to swim
-const SWIM_TIME   = 20;            // seconds to reach the end (success = bonus life)
+const SWIMS       = [38, 82];      // run-seconds when the starting blocks reach you
+const POOL_LEN    = 20;            // metres to swim
+const SWIM_TIME   = 7;             // seconds to reach the end (success = bonus life)
+const BOSS_TIME   = 20;            // last seconds: Ilan shows up throwing flip-flops
+const MISSIONS = {
+  m_fire40:{t:"לאסוף 40 🔥 בריצה אחת", ok:s=>s.fire>=40},
+  m_swim:{t:"לעבור אתגר בריכה", ok:s=>s.swimOK>=1},
+  m_soap3:{t:"להתחמק מ-3 סבונים", ok:s=>s.soapDodged>=3},
+  m_nohit30:{t:"לרוץ 30 שניות בלי להיפגע", ok:s=>s.bestClean>=30},
+  m_flip4:{t:"להתחמק מ-4 כפכפים של אילן", ok:s=>s.flipDodged>=4},
+  m_pow2:{t:"לאסוף 2 בונוסים על המסלול", ok:s=>s.pu>=2},
+  m_win:{t:"להגיע לסאונה", ok:s=>s.won},
+  m_combo:{t:"להגיע לקומבו 10", ok:s=>s.maxCombo>=10},
+  m_run90:{t:"לשרוד 90 שניות", ok:s=>s.runTime>=90}
+};
 const LANE        = 1.5;           // lane spacing (world units)
 const HALF        = 2.4;           // corridor half width
 const WALL        = 3.5, RIDGE = 4.5;
@@ -78,7 +90,7 @@ const css = `
 #game .g-mini{border:none;border-radius:999px;background:#0b1f4d;color:#fff;font-family:inherit;font-weight:800;font-size:14px;padding:6px 12px;cursor:pointer}
 #game .g-hud{position:absolute;inset:0;z-index:3;pointer-events:none;display:none;font-family:Rubik,sans-serif}
 #game .g-hud.on{display:block}
-#game .g-prog{position:absolute;top:12px;left:64px;right:12px;height:36px;border-radius:18px;background:rgba(11,31,77,.85);display:flex;align-items:center;gap:8px;padding:0 10px;color:#fff;font-weight:800;font-size:13px;direction:ltr}
+#game .g-prog{position:absolute;top:12px;left:112px;right:12px;height:36px;border-radius:18px;background:rgba(11,31,77,.85);display:flex;align-items:center;gap:8px;padding:0 10px;color:#fff;font-weight:800;font-size:13px;direction:ltr}
 #game .g-bar{position:relative;flex:1;height:10px;border-radius:5px;background:#ffffff33}
 #game .g-bar i{position:absolute;top:0;bottom:0;left:0;width:0;border-radius:5px;background:#ffd21f}
 #game .g-bar b{position:absolute;top:50%;transform:translate(-50%,-50%);font-size:18px;left:0}
@@ -95,6 +107,14 @@ const css = `
 #game .g-air i{display:block;height:100%;width:0;background:linear-gradient(90deg,#1aa3ff,#7fe0ff);transition:width .1s}
 #game .g-swim-n{margin-top:6px;font-weight:900;font-size:18px;color:#fff;-webkit-text-stroke:3px #0a4d8c;paint-order:stroke fill}
 #game .g-nogl{color:#c8161d;font-weight:800;margin-top:8px}
+#game .g-mute{position:absolute;top:10px;left:60px;z-index:4;width:42px;height:42px;border-radius:50%;border:3px solid #fff;background:#0008;color:#fff;font-size:18px;cursor:pointer}
+#game .g-buffs{position:absolute;top:92px;left:12px;display:flex;gap:6px;direction:ltr}
+#game .g-buffs span{background:#0b1f4dcc;color:#fff;border-radius:999px;padding:3px 9px;font-weight:900;font-size:15px}
+#game .g-combo{position:absolute;top:92px;right:12px;font-weight:900;font-size:20px;color:#ffd21f;-webkit-text-stroke:3px #3a2200;paint-order:stroke fill}
+#game .g-mis{margin:8px 0;text-align:right;background:#fff;border:2px solid #e2cfa9;border-radius:14px;padding:8px 10px}
+#game .g-mis h4{font-weight:900;font-size:16px;color:#0d2f78;margin-bottom:4px}
+#game .g-mis div{font-weight:700;font-size:14px;padding:3px 0}
+#game .g-mis .ok{color:#17a34a}
 `;
 const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
 
@@ -104,28 +124,33 @@ root.id = "game";
 root.innerHTML = `
   <canvas></canvas>
   <div class="g-hud">
-    <div class="g-prog"><span class="g-time">60″</span><div class="g-bar"><i></i><b>🏃</b></div><span>🧖</span></div>
+    <div class="g-prog"><span class="g-time">120″</span><div class="g-bar"><i></i><b>🏃</b></div><span>🧖</span></div>
     <div class="g-row"><span class="g-fire">🔥 0</span><span class="g-hearts"></span></div>
+    <div class="g-buffs"></div><div class="g-combo"></div>
     <div class="g-msg"></div>
   </div>
   <div class="g-swim"><div class="g-swim-t">👆 תלחץ מהר – תגיע לקצה!</div><div class="g-air"><i></i></div><div class="g-swim-n"></div></div>
   <button class="g-close" aria-label="סגור">✕</button>
+  <button class="g-mute" data-a="mute" aria-label="צליל">🔊</button>
   <div class="g-count"></div>
   <div class="g-powers"><button data-a="shampoo" aria-label="לשפוך שמפו">🧴<b>0</b></button></div>
   <div class="g-screen" data-s="start"><div class="g-box">
     <div class="g-title">ברח לסאונה!</div>
     <p class="g-story">נגמר האימון. הסאונה מחכה בסוף המסדרון…<br>
       אבל <b>${esc(CHASER_NAME)}</b> רודפת אחריך עם <b>שמפו ביד אחת ומרכך ביד השנייה</b> 🧴🧴 ורוצה לעשות לך חפיפה!<br>
-      יש לך <b>2 חיים</b>. אחרי שנתקעים – היא מתחילה <b>לירות סבונים</b> 🧼 כדי שתחליק!</p>
+      יש לך <b>2 חיים</b> ו<b>2 דקות</b>. אחרי שנתקעים – היא מתחילה <b>לירות סבונים</b> 🧼. ובסוף… <b>אילן</b> מחכה בדלת 👑</p>
     <div class="g-ctrl">
       <div>👆 החלקת אצבע למעלה = <b>קפיצה</b> (שלוליות, נחשולים, שלט "רטוב", סבון)</div>
-      <div>👇 למטה = <b>החלקה</b> (מתחת לברזנט שנפל)</div>
+      <div>👇 למטה = <b>החלקה על הרצפה</b> (מתחת לברזנט שנפל)</div>
       <div>👈 👉 ימינה / שמאלה = <b>לזוז מסלול</b></div>
-      <div>🏊 <b>אדני זינוק!</b> קופצים לבריכה – <b>לוחצים על המסך הכי מהר שאפשר</b> ושוחים 50 מטר ב-20 שניות. מצליחים? <b>בונוס ❤️ חיים!</b></div>
+      <div>🏊 <b>אדני זינוק!</b> קופצים לבריכה – <b>לוחצים על המסך הכי מהר שאפשר</b> ושוחים 20 מטר ב-7 שניות. מצליחים? <b>בונוס ❤️ חיים!</b></div>
+      <div>🫧🧲💰 <b>בונוסים על המסלול:</b> מגן לפגיעה אחת, מגנט ל-8 שניות, דאבל אש ל-10 שניות</div>
+      <div>⚡ <b>קומבו:</b> כל התחמקות מעלה את הקומבו – x2 ו-x3 על האש. נפגעת? מתאפס</div>
       <div>🧼 <b>סבון מהרודפת:</b> רואים עיגול אדום במסלול שלך? לזוז או לקפוץ!</div>
       <div>🩴 <b>זריקת כפכף של אילן!</b> לזוז מסלול או להתכופף 👇</div>
       <div>🔥 תאסוף אש בדרך = נקודות + כסף לחנות 🛒</div>
     </div>
+    <div class="g-mis"></div>
     <div class="g-wallet">🔥 בארנק: <span class="wal">…</span></div>
     <div class="g-act">
       <button class="g-btn" data-a="play">יאללה רצים! ▶</button>
@@ -141,6 +166,7 @@ root.innerHTML = `
     <div class="g-score end-s"></div>
     <div class="g-sub end-d"></div>
     <div class="g-earn end-e"></div>
+    <div class="g-earn end-m"></div>
     <button class="g-btn alt g-save-login" data-a="savelogin" style="display:none">🔐 התחבר כדי לשמור את השיא ולקבל את ה-🔥</button>
     <div class="g-lb"><h4>🏆 טבלת השיאים</h4><ol class="lb"></ol></div>
     <div class="g-act">
@@ -186,7 +212,7 @@ const pick = a => a[Math.floor(Math.random()*a.length)];
    ====================================================================== */
 let renderer = null, scene, camera, W = 0, H = 0, glOK = true;
 const G = {}, M = {};   // shared geometries / materials
-let floorTex, wallTex, frames = [], player, chaser, saunaWall, pool;
+let floorTex, wallTex, frames = [], player, chaser, saunaWall, pool, ilan, bubble, dust;
 
 function canvasTex(w, h, draw, repeatX, repeatY){
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -253,11 +279,19 @@ function init3D(){
   M.tarp = new THREE.MeshLambertMaterial({side:THREE.DoubleSide, map:canvasTex(256, 128, (g,cw,ch)=>{
     g.fillStyle="#f5f5f2"; g.fillRect(0,0,cw,ch); g.strokeStyle="#d7d9dc"; g.lineWidth=3;
     for(let i=1;i<8;i++){ g.beginPath(); g.moveTo(i*cw/8,0); g.lineTo(i*cw/8+6,ch); g.stroke(); }
-    g.fillStyle="#c8161d"; g.font="900 34px Rubik, Arial"; g.textAlign="center"; g.direction="rtl"; g.fillText("⬇ להתכופף", cw/2, ch*0.7); })});
+    g.fillStyle="#c8161d"; g.font="900 34px Rubik, Arial"; g.textAlign="center"; g.direction="rtl"; g.fillText("⬇ להחליק", cw/2, ch*0.7); })});
 
   buildCorridor();
-  player = makeHuman(false); scene.add(player.root);
-  chaser = makeHuman(true);  scene.add(chaser.root);
+  player = makeHuman(false); player.root.scale.setScalar(0.8); scene.add(player.root);
+  chaser = makeHuman(true);  chaser.root.scale.setScalar(0.8); scene.add(chaser.root);
+  ilan = makeHuman(false); ilan.root.scale.setScalar(1.05);
+  applyLook(ilan, {hat:"hat_crown", avatar:{skin:"s2", hair:"short", hairc:"black", suit:"red"}});
+  const it = textSprite("👑 אילן", "#ffd21f", "#000000", 0.4); it.position.set(0, 2.5, 0); ilan.root.add(it);
+  ilan.root.visible = false; scene.add(ilan.root);
+  // bubble shield around the player
+  bubble = new THREE.Mesh(G.sph, new THREE.MeshPhongMaterial({color:0x9fe3ff, transparent:true, opacity:0.28, shininess:120, depthWrite:false}));
+  bubble.scale.set(0.75, 1.0, 0.75); bubble.position.y = 0.8; bubble.visible = false; player.root.add(bubble);
+  dust = emojiSprite("💨", 0.7); dust.visible = false; scene.add(dust);
   buildSaunaWall();
   buildPool();
   return true;
@@ -478,8 +512,15 @@ function animHuman(H, t, speed, opts){
     return;
   }
   const a = Math.sin(t*speed);
-  H.body.rotation.x = opts.slide ? 1.1 : (speed > 5 ? -0.14 : 0);
-  H.body.position.y = opts.slide ? 0.28 : Math.abs(a)*0.06;
+  if(opts.slide){
+    // baseball-style slide: lean back, legs out in front, one arm up
+    H.body.rotation.x = 1.25; H.body.position.y = 0.12;
+    H.legs[0].rotation.x = -1.15; H.legs[1].rotation.x = -0.75;
+    H.arms[0].rotation.x = -2.6; H.arms[1].rotation.x = 0.6;
+    return;
+  }
+  H.body.rotation.x = speed > 5 ? -0.14 : 0;
+  H.body.position.y = Math.abs(a)*0.06;
   const amp = opts.air ? 0.25 : (speed > 5 ? 0.8 : 0.15);
   H.legs[0].rotation.x = a*amp; H.legs[1].rotation.x = -a*amp;
   H.arms[0].rotation.x = -a*amp*0.9; H.arms[1].rotation.x = a*amp*0.9;
@@ -495,7 +536,9 @@ function newState(){
     fire:0, objs:[], spawn:1.1, msgUntil:0, shake:0, over:false, won:false, paused:false,
     lives:LIVES, shield:0, magnet:false, double:false, shampoo:0,
     chaserDist:2.4, chaserX:0.6, chaserSlip:0, soapUntil:0, nextSoap:0, pendingSoap:[],
-    swim:null, blocksSpawned:SWIMS.map(()=>false), doorZ:null, rt:0 };
+    swim:null, blocksSpawned:SWIMS.map(()=>false), doorZ:null, rt:0,
+    shieldUntil:0, magnetUntil:0, doubleUntil:0, nextPU:rnd(10,14), combo:0, lastHitT:0, boss:null,
+    stats:{fire:0, swimOK:0, soapDodged:0, bestClean:0, flipDodged:0, pu:0, won:false, maxCombo:0, runTime:0}, missionsHit:{} };
 }
 function flash(m, d){
   const el = $(".g-msg"); el.textContent = m; el.classList.add("on");
@@ -537,6 +580,11 @@ function addObj(k, lane, z, extra){
   } else if(k === "warn"){
     const c = new THREE.Mesh(G.circle, M.warn); c.rotation.x = -Math.PI/2; c.scale.set(0.6, 1.4, 1); c.position.y = 0.03; m.add(c);
     const s = emojiSprite("🧼", 0.5); s.position.set(0, 0.45, 0); m.add(s);
+  } else if(k === "pu"){
+    const e = {shield:"🫧", magnet:"🧲", double:"💰"}[o.type];
+    const s = emojiSprite(e, 0.85); s.position.y = 0.9; m.add(s); o.spr = s; o.sprY = 0.9;
+    const ring = new THREE.Mesh(G.circle, new THREE.MeshBasicMaterial({color:0xffd21f, transparent:true, opacity:0.5, depthWrite:false}));
+    ring.rotation.x = -Math.PI/2; ring.scale.set(0.5, 0.5, 1); ring.position.y = 0.03; m.add(ring);
   } else if(k === "blocks"){
     const steel = new THREE.MeshPhongMaterial({color:0xb9bec4, shininess:80});
     for(const l of [-1,0,1]){
@@ -584,7 +632,7 @@ function spawnPattern(){
     if(Math.random() < 0.5) addObj("tarp", 9, z);
     else { const l = pick(lanes); blocked = [l]; addObj("tarp", l, z); }
   }
-  if(r >= 0.86 || (S.t > 10 && Math.random() < 0.12)){
+  if(!S.boss && (r >= 0.86 || (S.t > 10 && Math.random() < 0.12))){
     const free = lanes.filter(x=>!blocked.includes(x));
     const l = pick(free.length ? free : lanes); blocked.push(l);
     addObj("flip", l, z, {spin:Math.random()*6}); flash("🩴 אילן זורק כפכף!", 1);
@@ -606,8 +654,9 @@ function act(dir){
   if(S.swim){ if(dir === "TAP") swimTap(); return; }
   if(dir==="L") S.lane = Math.max(-1, S.lane-1);
   if(dir==="R") S.lane = Math.min(1, S.lane+1);
-  if(dir==="U" && S.jy <= 0.001){ S.vy = 7.4; S.slideUntil = 0; }
-  if(dir==="D"){ if(S.jy > 0.05) S.vy = -11; S.slideUntil = S.t + 0.7; }
+  if(dir==="L" || dir==="R") sfx("swish");
+  if(dir==="U" && S.jy <= 0.001){ S.vy = 7.4; S.slideUntil = 0; sfx("jump"); }
+  if(dir==="D"){ if(S.jy > 0.05) S.vy = -11; S.slideUntil = S.t + 0.7; sfx("slide"); }
 }
 let tx=0, ty=0, tUsed=true;
 cv.addEventListener("touchstart", e=>{
@@ -641,14 +690,25 @@ window.addEventListener("keydown", e=>{
 });
 
 /* ---------- Hits / lives ---------- */
+function comboMult(){ return S.combo >= 15 ? 3 : S.combo >= 6 ? 2 : 1; }
+function dodge(){
+  const before = comboMult();
+  S.combo++; S.stats.maxCombo = Math.max(S.stats.maxCombo, S.combo);
+  const after = comboMult();
+  if(after > before){ flash(`⚡ קומבו x${after}!`, 1); sfx("combo"); }
+}
 function hit(kind){
   if(S.t < S.inv) return;
+  if(S.t < S.shieldUntil && kind !== "drown"){
+    S.shieldUntil = 0; S.inv = S.t + 0.9; flash("🫧 המגן ספג את זה!", 1); sfx("pop"); return;
+  }
   if(S.shield > 0 && (kind==="puddle" || kind==="wave" || kind==="soap")){
     S.shield--; S.inv = S.t + 0.8; flash("הכפכפים הצילו אותך! 🩴", 1); return;
   }
   S.hits++; S.inv = S.t + 1.5; S.shake = 0.35; S.slipUntil = S.t + 0.6;
+  S.combo = 0; S.lastHitT = S.t; sfx("hit");
   if(navigator.vibrate) try{ navigator.vibrate(140); }catch(e){}
-  const msg = {tarp:"נתקעת בברזנט! 😵", sign:"נכנסת בשלט! 🚧", flip:"חטפת כפכף מאילן! 🩴", soap:"החלקת על הסבון! 🧼", drown:"המציל הוציא אותך מהמים! 🛟"}[kind] || "החלקת! 💦";
+  const msg = {tarp:"נתקעת בברזנט! צריך להחליק 👇", sign:"נכנסת בשלט! 🚧", flip:"חטפת כפכף מאילן! 🩴", soap:"החלקת על הסבון! 🧼", drown:"המציל הוציא אותך מהמים! 🛟"}[kind] || "החלקת! 💦";
   flash(msg, 1.1);
   if(S.hits >= S.lives){ end(false); return; }
   // she catches up and starts firing soap bars
@@ -657,7 +717,7 @@ function hit(kind){
 }
 function progress(){ return Math.min(1, S.t/DURATION); }
 function score(){
-  return Math.min(3000, S.fire*10 + Math.floor(progress()*300) + (S.won ? 500 + Math.max(0, S.lives - S.hits)*150 : 0));
+  return Math.min(20000, S.fire*10 + Math.floor(progress()*600) + (S.won ? 800 + Math.max(0, S.lives - S.hits)*200 : 0));
 }
 
 /* ---------- Swimming: reach the end in time = bonus life ---------- */
@@ -669,13 +729,13 @@ function startSwim(){
   pool.visible = true; pool.position.z = -0.6;
   $(".g-swim").classList.add("on");
   $(".g-air i").style.width = "0%";
-  flash(`🏊 שחה ${POOL_LEN} מטר ב-${SWIM_TIME} שניות = בונוס ❤️!`, 1.8);
+  flash(`🏊 ${POOL_LEN} מטר ב-${SWIM_TIME} שניות = בונוס ❤️!`, 1.8); sfx("jump");
 }
 function swimTap(){
   const sw = S.swim; if(!sw) return;
   sw.taps++;
   if(sw.phase !== "swim") return;
-  sw.v = Math.min(4.4, sw.v + 0.85);
+  sw.v = Math.min(5, sw.v + 1.0); sfx("stroke");
   const sp = pool.userData.splash.find(x=>x.t <= 0) || pool.userData.splash[0];
   sp.t = 0.35; sp.s.visible = true; sp.s.position.set(rnd(-0.4,0.4), 0.35, rnd(-1.2,-0.4));
 }
@@ -684,17 +744,17 @@ function endSwim(ok){
   $(".g-swim").classList.remove("on");
   pool.userData.splash.forEach(x=>{ x.t = 0; x.s.visible = false; });
   S.spawn = 1.4; S.chaserDist = 7; S.inv = S.t + 1;
-  if(ok){ S.lives++; flash("🏁 הצלחת! בונוס: ❤️ +1 חיים!", 1.8); }
+  if(ok){ S.lives++; S.stats.swimOK++; flash("🏁 הצלחת! בונוס: ❤️ +1 חיים!", 1.8); sfx("win"); }
   else flash("⏱️ לא הספקת… בלי בונוס. ממשיכים!", 1.6);
 }
 function updateSwim(dt){
   const sw = S.swim;
   sw.t += dt;
   if(sw.phase === "dive"){
-    if(sw.t >= 0.7){ sw.phase = "swim"; sw.t = 0; sw.v = 1.2; }
+    if(sw.t >= 0.7){ sw.phase = "swim"; sw.t = 0; sw.v = 1.5; sfx("splash"); }
     S.v = 6;
   } else {
-    sw.v *= Math.exp(-2.5*dt);
+    sw.v *= Math.exp(-2.0*dt);
     sw.dist += sw.v*dt;
     sw.ph += dt*(0.5 + sw.v*0.45);
     S.v = sw.v;
@@ -713,61 +773,113 @@ function update(dt){
   S.rt += dt;
   if(S.rt > S.msgUntil) $(".g-msg").classList.remove("on");
   if(S.swim){ updateSwim(dt); return; }
-  S.t += dt;
-  S.v = 21 + S.t*0.26;
+  S.t += dt; S.stats.runTime = S.t;
+  S.stats.bestClean = Math.max(S.stats.bestClean, S.t - S.lastHitT);
+  S.v = 21 + 13*(1 - Math.exp(-S.t/45));
   const d = S.v*dt;
   S.xv += (S.lane*LANE - S.xv) * Math.min(1, dt*14);
   if(S.jy > 0 || S.vy > 0){ S.vy -= 19*dt; S.jy = Math.max(0, S.jy + S.vy*dt); if(S.jy === 0) S.vy = 0; }
   for(let i=0;i<SWIMS.length;i++){
-    if(!S.blocksSpawned[i] && S.t >= SWIMS[i] + SPAWN_Z/S.v){ S.blocksSpawned[i] = true; addObj("blocks", 9, SPAWN_Z, {swimIdx:i}); flash("🏊 אדני זינוק בדרך!", 1.2); }
+    if(!S.blocksSpawned[i] && S.t >= SWIMS[i] + SPAWN_Z/S.v && S.t < SWIMS[i]){ S.blocksSpawned[i] = true; addObj("blocks", 9, SPAWN_Z, {swimIdx:i}); flash("🏊 אדני זינוק בדרך!", 1.2); }
   }
   if(S.t < DURATION - 4 && !inSwimWindow()){
     S.spawn -= dt;
-    if(S.spawn <= 0){ spawnPattern(); S.spawn = Math.max(0.4, 0.92 - S.t*0.009) + Math.random()*0.25; }
+    if(S.spawn <= 0){ spawnPattern(); S.spawn = Math.max(0.42, 0.95 - S.t*0.0045) + Math.random()*0.25; }
+    // power-ups on the track (rare, so they stay special)
+    if(S.t >= S.nextPU){
+      S.nextPU = S.t + rnd(13, 18);
+      addObj("pu", pick([-1,0,1]), SPAWN_Z - 4, {type: pick(["shield","magnet","double"])});
+    }
+  }
+  // Ilan mini-boss in the last seconds
+  if(S.t >= DURATION - BOSS_TIME && !S.boss && S.doorZ === null){
+    S.boss = {x:0, lane:0, next:S.t + 1.2, throwAnim:0};
+    ilan.root.visible = true; flash("👑 אילן בא! זהירות מהכפכפים!", 1.6); sfx("boss");
+  }
+  if(S.boss && S.doorZ === null){
+    const b = S.boss;
+    b.x += (b.lane*LANE - b.x) * Math.min(1, dt*5);
+    if(S.t >= b.next){
+      if(Math.abs(b.x - b.lane*LANE) < 0.2){
+        addObj("flip", b.lane, -24, {spin:Math.random()*6, boss:true});
+        b.throwAnim = 0.35; sfx("throw");
+        b.lane = Math.random() < 0.55 ? S.lane : pick([-1,0,1]);
+        b.next = S.t + Math.max(0.9, 1.5 - (S.t - (DURATION - BOSS_TIME))*0.03);
+      }
+    }
+    if(b.throwAnim > 0) b.throwAnim -= dt;
   }
   // soap attacks: warn in your lane, then the bar flies from behind
   if(S.t < S.soapUntil && S.t >= S.nextSoap && S.t > S.chaserSlip){
     const l = S.lane;
-    addObj("warn", l, -0.6, {until:S.t + 0.65});
+    addObj("warn", l, -0.6, {until:S.t + 0.65}); sfx("warn");
     S.pendingSoap.push({at:S.t + 0.65, lane:l});
     S.nextSoap = S.t + 1.2;
   }
   S.pendingSoap = S.pendingSoap.filter(p=>{
     if(S.t < p.at) return true;
     if(p.msg) flash(`🧼 ${CHASER_NAME} יורה סבונים!`, 1.2);
-    else addObj("soap", p.lane, S.chaserDist, {fly:true});
+    else { addObj("soap", p.lane, S.chaserDist, {fly:true}); sfx("throw"); }
     return false;
   });
-  if(S.t >= DURATION - 5 && S.doorZ === null){ S.doorZ = -5*S.v; saunaWall.visible = true; }
+  if(S.t >= DURATION - 70/S.v && S.doorZ === null){ S.doorZ = -70; saunaWall.visible = true; if(S.boss) flash("👑 אילן: יאללה! עוד קצת! 🧖", 1.5); }
   if(S.doorZ !== null){ S.doorZ += d; saunaWall.position.z = S.doorZ; if(S.doorZ >= -1.2 && !S.over){ end(true); return; } }
   const myLane = Math.round(S.xv / LANE);
   const sliding = S.t < S.slideUntil;
   for(const o of S.objs){
     const pz = o.z;
     if(o.k === "soap") o.z -= 26*dt;
-    else if(o.k === "flip") o.z += d + 11*dt;
+    else if(o.k === "flip") o.z += o.boss ? 22*dt : d + 11*dt;
     else if(o.k !== "warn") o.z += d;
     o.mesh.position.z = o.z;
     if(o.spinner){ o.spinner.rotation.x += dt*(o.k==="soap"?14:12); o.spinner.rotation.y += dt*6; }
-    if(o.spr) o.spr.position.y = 0.65 + Math.sin(S.t*6 + o.z)*0.06;
+    if(o.spr) o.spr.position.y = (o.sprY || 0.65) + Math.sin(S.t*6 + o.z)*0.08;
     if(o.geo){ const p = o.geo.attributes.position; for(let i=0;i<=24;i++) p.setY(i, 0.375 + Math.sin(i*1.1 + S.t*8)*0.06); p.needsUpdate = true; }
     if(o.done) continue;
     const same = o.lane === 9 || o.lane === myLane;
     if(o.k === "fire"){
-      if((same || S.magnet) && Math.abs(o.z) < 0.7 && S.jy < 1.5){ o.done = true; o.mesh.visible = false; S.fire++; }
+      const mag = S.t < S.magnetUntil;
+      if((same || mag) && Math.abs(o.z) < 0.7 && S.jy < 1.5){
+        o.done = true; o.mesh.visible = false;
+        const mult = Math.min(3, comboMult() * (S.t < S.doubleUntil ? 2 : 1));
+        S.fire += mult; S.stats.fire = S.fire; sfx("coin");
+      }
+      continue;
+    }
+    if(o.k === "pu"){
+      if(same && Math.abs(o.z) < 0.8){
+        o.done = true; o.mesh.visible = false; S.stats.pu++; sfx("power");
+        if(o.type === "shield"){ S.shieldUntil = S.t + 10; flash("🫧 מגן! פגיעה אחת חינם", 1.2); }
+        if(o.type === "magnet"){ S.magnetUntil = Math.max(S.magnetUntil, S.t) + 8; flash("🧲 מגנט ל-8 שניות!", 1.2); }
+        if(o.type === "double"){ S.doubleUntil = S.t + 10; flash("💰 דאבל אש ל-10 שניות!", 1.2); }
+      }
       continue;
     }
     if(o.k === "warn"){ if(S.t > o.until) o.done = true; o.mesh.visible = Math.floor(S.t*10)%2===0; continue; }
     if(o.k === "blocks"){ pool.visible = true; pool.position.z = o.z - 0.6; if(pz < -0.5 && o.z >= -0.5){ o.done = true; startSwim(); return; } continue; }
-    if(o.k === "soap"){ if(pz > 0 && o.z <= 0){ o.done = true; if(same && S.jy < 0.4) hit("soap"); } continue; }
+    if(o.k === "soap"){
+      if(pz > 0 && o.z <= 0){
+        o.done = true;
+        if(same && S.jy < 0.4) hit("soap");
+        else { S.stats.soapDodged++; dodge(); }
+      }
+      continue;
+    }
     if(pz < 0 && o.z >= 0){
       o.done = true;
-      if(!same) continue;
-      if(o.k === "puddle" && S.jy < 0.3) hit("puddle");
-      else if(o.k === "wave" && S.jy < 0.45) hit("wave");
-      else if(o.k === "sign" && S.jy < 0.65) hit("sign");
-      else if(o.k === "tarp" && !sliding) hit("tarp");
-      else if(o.k === "flip" && !sliding) hit("flip");
+      let h = false;
+      if(same){
+        if(o.k === "puddle" && S.jy < 0.3) h = "puddle";
+        else if(o.k === "wave" && S.jy < 0.45) h = "wave";
+        else if(o.k === "sign" && S.jy < 0.65) h = "sign";
+        else if(o.k === "tarp" && !sliding) h = "tarp";
+        else if(o.k === "flip" && !sliding) h = "flip";
+      }
+      if(h) hit(h);
+      else {
+        if(o.k === "flip") S.stats.flipDodged++;
+        if(same || Math.abs(o.lane - myLane) === 1 || o.lane === 9) dodge();
+      }
     }
   }
   if(S.over) return;
@@ -820,6 +932,21 @@ function render3D(dt){
     player.root.rotation.z = (S && S.t < S.slipUntil) ? Math.sin((S.slipUntil - S.t)*18)*0.35 : 0;
   }
   player.body.visible = !(S && S.t < S.inv && Math.floor(S.t*12)%2 === 0);
+  bubble.visible = !!(S && S.t < S.shieldUntil && !swimming);
+  if(bubble.visible) bubble.material.opacity = 0.22 + Math.sin(t*8)*0.06;
+  const sliding = !!(S && !swimming && S.t < S.slideUntil);
+  dust.visible = sliding; if(sliding){ dust.position.set(px + rnd(-0.1,0.1), 0.25, 0.7); dust.material.opacity = 0.7 + Math.random()*0.3; }
+  ilan.root.visible = !!(S && S.boss && !swimming);
+  if(ilan.root.visible){
+    if(S.doorZ === null){
+      ilan.root.position.set(S.boss.x, 0, -25); ilan.root.rotation.y = 0;
+      animHuman(ilan, t, moving ? 12 : 3, {});
+      if(S.boss.throwAnim > 0) ilan.arms[1].rotation.x = -2.8;
+    } else {
+      ilan.root.position.set(1.3, 0, S.doorZ + 1.2); ilan.root.rotation.y = 0;
+      animHuman(ilan, t, 3, {armsUp:true});
+    }
+  }
   player.shadow.scale.setScalar(0.42 * (1 - Math.min(0.5, (S ? S.jy : 0)*0.25)));
   player.shadow.position.y = 0.02 - (S ? S.jy : 0);
   player.shadow.visible = !swimming;
@@ -847,6 +974,18 @@ function paintHUD(){
   $(".g-bar i").style.width = p + "%"; $(".g-bar b").style.left = p + "%";
   $(".g-fire").textContent = "🔥 " + S.fire;
   $(".g-hearts").textContent = "❤️".repeat(Math.max(0, S.lives - S.hits)) + "🖤".repeat(Math.min(S.lives, S.hits)) + (S.shield ? "🩴" : "");
+  const bf = [];
+  if(S.t < S.shieldUntil) bf.push(`🫧 ${Math.ceil(S.shieldUntil - S.t)}`);
+  if(S.t < S.magnetUntil) bf.push(`🧲 ${Math.ceil(S.magnetUntil - S.t)}`);
+  if(S.t < S.doubleUntil) bf.push(`💰 ${Math.ceil(S.doubleUntil - S.t)}`);
+  $(".g-buffs").innerHTML = bf.map(x=>`<span>${x}</span>`).join("");
+  $(".g-combo").textContent = S.combo >= 3 ? `⚡${S.combo}${comboMult() > 1 ? " · x" + comboMult() : ""}` : "";
+  // live mission check
+  for(const m of todayMissions){
+    if(!m.claimed && !S.missionsHit[m.mission] && MISSIONS[m.mission] && MISSIONS[m.mission].ok(S.stats)){
+      S.missionsHit[m.mission] = true; flash(`✅ משימה: ${MISSIONS[m.mission].t}`, 1.6); sfx("mission");
+    }
+  }
 }
 
 /* ---------- Loop ---------- */
@@ -871,6 +1010,7 @@ function resetWorld(){
   clearObjs();
   if(pool) pool.visible = false;
   if(saunaWall) saunaWall.visible = false;
+  if(ilan) ilan.root.visible = false;
   $(".g-swim").classList.remove("on"); $(".g-msg").classList.remove("on");
 }
 function play(){
@@ -882,7 +1022,7 @@ function play(){
   const inv = getInv();
   if(inv.p_towel){ S.lives += Math.min(2, inv.p_towel); }
   if(inv.p_slippers){ S.shield = 1; }
-  if(inv.p_magnet){ S.magnet = true; }
+  if(inv.p_magnet){ S.magnetUntil = 30; }
   if(inv.p_double){ S.double = true; }
   S.shampoo = Math.min(3, inv.p_shampoo || 0);
   setInv({});
@@ -891,11 +1031,13 @@ function play(){
   if(used.length) setTimeout(()=>{ if(S && !S.over) flash(used.join(" · "), 1.6); }, 2300);
   paintHUD();
   startLoop();
-  countdown(3, ()=>{ running = true; });
+  audioInit();
+  countdown(3, ()=>{ running = true; musicStart(); });
 }
 function end(won){
-  S.over = true; S.won = won; running = false;
+  S.over = true; S.won = won; running = false; S.stats.won = won;
   if(S.swim){ S.swim = null; $(".g-swim").classList.remove("on"); }
+  musicStop(); sfx(won ? "win" : "lose");
   const sc = score();
   $(".end-t").textContent = won ? "הגעת לסאונה! 🧖🔥" : "נתפסת! 🧴🧴";
   $(".end-p").textContent = won
@@ -909,6 +1051,99 @@ function end(won){
   $(".g-powers").classList.remove("on");
   setTimeout(()=>screen("end"), 800);
   saveResult();
+  claimMissions();
+}
+
+/* ======================================================================
+   SOUND (synthesized – no files)
+   ====================================================================== */
+let AC = null, master = null, muted = lsGet("sauna_mute") === "1", musicTimer = 0;
+function audioInit(){
+  if(AC) { if(AC.state === "suspended") AC.resume(); return; }
+  try{ AC = new (window.AudioContext || window.webkitAudioContext)(); master = AC.createGain(); master.gain.value = muted ? 0 : 0.6; master.connect(AC.destination); }catch(e){ AC = null; }
+}
+function paintMute(){ $(".g-mute").textContent = muted ? "🔇" : "🔊"; }
+function toggleMute(){ muted = !muted; lsSet("sauna_mute", muted ? "1" : "0"); if(master) master.gain.value = muted ? 0 : 0.6; paintMute(); }
+function tone(f, d, type, vol, f2, when){
+  if(!AC) return;
+  const t0 = AC.currentTime + (when || 0), o = AC.createOscillator(), g = AC.createGain();
+  o.type = type || "sine"; o.frequency.setValueAtTime(f, t0); if(f2) o.frequency.exponentialRampToValueAtTime(f2, t0 + d);
+  g.gain.setValueAtTime(vol || 0.2, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+  o.connect(g); g.connect(master); o.start(t0); o.stop(t0 + d + 0.02);
+}
+let noiseBuf = null;
+function noise(d, vol, freq, type){
+  if(!AC) return;
+  if(!noiseBuf){ noiseBuf = AC.createBuffer(1, AC.sampleRate, AC.sampleRate); const ch = noiseBuf.getChannelData(0); for(let i=0;i<ch.length;i++) ch[i] = Math.random()*2-1; }
+  const t0 = AC.currentTime, src = AC.createBufferSource(), f = AC.createBiquadFilter(), g = AC.createGain();
+  src.buffer = noiseBuf; f.type = type || "lowpass"; f.frequency.value = freq || 1200;
+  g.gain.setValueAtTime(vol || 0.2, t0); g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+  src.connect(f); f.connect(g); g.connect(master); src.start(t0); src.stop(t0 + d + 0.02);
+}
+function sfx(k){
+  if(!AC || muted) return;
+  switch(k){
+    case "coin":   tone(1320, 0.08, "square", 0.06); tone(1760, 0.1, "square", 0.05, null, 0.05); break;
+    case "jump":   tone(320, 0.18, "triangle", 0.18, 640); break;
+    case "slide":  noise(0.3, 0.18, 900); break;
+    case "swish":  noise(0.08, 0.06, 2500, "highpass"); break;
+    case "hit":    tone(140, 0.25, "sawtooth", 0.2, 60); noise(0.2, 0.2, 500); break;
+    case "pop":    tone(900, 0.12, "sine", 0.2, 300); break;
+    case "warn":   tone(880, 0.07, "square", 0.08); tone(880, 0.07, "square", 0.08, null, 0.12); break;
+    case "throw":  noise(0.18, 0.12, 1800, "bandpass"); break;
+    case "splash": noise(0.45, 0.25, 1400); break;
+    case "stroke": noise(0.09, 0.08, 1600); break;
+    case "power":  [660, 880, 1100, 1320].forEach((f,i)=>tone(f, 0.12, "triangle", 0.12, null, i*0.06)); break;
+    case "combo":  tone(700, 0.1, "square", 0.08, 1400); break;
+    case "mission":[523, 659, 784, 1046].forEach((f,i)=>tone(f, 0.18, "triangle", 0.12, null, i*0.09)); break;
+    case "boss":   [196, 185, 175].forEach((f,i)=>tone(f, 0.25, "sawtooth", 0.1, null, i*0.22)); break;
+    case "win":    [523, 659, 784, 1046, 1318].forEach((f,i)=>tone(f, 0.22, "triangle", 0.14, null, i*0.1)); break;
+    case "lose":   [392, 330, 262, 196].forEach((f,i)=>tone(f, 0.3, "triangle", 0.14, null, i*0.15)); break;
+  }
+}
+const MELODY = [659,0,784,659, 587,0,523,587, 659,659,784,880, 784,0,659,0, 523,0,587,659, 587,0,523,494, 523,523,587,659, 523,0,0,0];
+const BASS   = [131,131,196,196, 147,147,220,220, 165,165,247,247, 131,131,196,196];
+function musicStart(){
+  musicStop();
+  if(!AC) return;
+  let i = 0;
+  musicTimer = setInterval(()=>{
+    if(muted || !S || S.paused || S.over) return;
+    const n = MELODY[i % MELODY.length]; if(n) tone(n, 0.16, "square", 0.035);
+    if(i % 2 === 0) tone(BASS[(i/2|0) % BASS.length], 0.22, "triangle", 0.07);
+    i++;
+  }, 190);
+}
+function musicStop(){ clearInterval(musicTimer); musicTimer = 0; }
+
+/* ======================================================================
+   DAILY MISSIONS
+   ====================================================================== */
+let todayMissions = [];
+async function loadMissions(){
+  try{ todayMissions = await rpc("sa_missions", {p_session:SESSION || null}) || []; }catch(e){ todayMissions = []; }
+  paintMissions();
+}
+function paintMissions(){
+  const el = $(".g-mis");
+  if(!todayMissions.length){ el.style.display = "none"; return; }
+  el.style.display = "block";
+  const rew = todayMissions[0].reward;
+  el.innerHTML = `<h4>🎯 משימות היום (+${rew}🔥 לכל אחת)</h4>` + todayMissions.map(m=>
+    `<div class="${m.claimed?"ok":""}">${m.claimed ? "✅" : "⬜"} ${esc((MISSIONS[m.mission]||{t:m.mission}).t)}</div>`).join("")
+    + (SESSION ? "" : `<div style="color:#6b5a45;font-size:12px">התחבר כדי לקבל את הפרסים</div>`);
+}
+async function claimMissions(){
+  const done = todayMissions.filter(m=>!m.claimed && MISSIONS[m.mission] && MISSIONS[m.mission].ok(S.stats));
+  const el = $(".end-m");
+  if(!done.length){ el.textContent = ""; return; }
+  if(!SESSION){ el.textContent = `🎯 השלמת ${done.length} משימות! התחבר כדי לקבל את הפרס`; return; }
+  const got = [];
+  for(const m of done){
+    try{ const total = await rpc("sa_mission_claim", {p_session:SESSION, p_mission:m.mission}); m.claimed = true; wallet.coins = total; got.push(MISSIONS[m.mission].t); }
+    catch(e){}
+  }
+  if(got.length){ el.textContent = `🎯 משימות הושלמו: ${got.join(" · ")} (+${got.length * todayMissions[0].reward}🔥)`; paintWallet(); paintMissions(); }
 }
 
 /* ======================================================================
@@ -995,7 +1230,7 @@ function renderShop(){
   const inv = getInv();
   root.querySelectorAll(".g-items").forEach(sec=>{
     const slot = sec.dataset.sec;
-    sec.innerHTML = Object.entries(ITEMS).filter(([,it])=>it.s===slot).map(([k,it])=>{
+    sec.innerHTML = Object.entries(ITEMS).filter(([,it])=>it.s===slot && !it.off).map(([k,it])=>{
       const icon = it.e || (it.c ? `<span style="display:inline-block;width:34px;height:18px;border-radius:4px;background:${it.c}"></span>`
                                  : `<span style="display:inline-block;width:30px;height:18px;background:#e8d7b0;clip-path:polygon(50% 0,100% 100%,0 100%)"></span>`);
       let b;
@@ -1062,11 +1297,13 @@ function open(){
   S = null; running = false;
   if(ok){ applyLook(player, look); startLoop(); }
   screen("start");
+  paintMute();
   loadLB();
   loadWallet();
+  loadMissions();
 }
 function close(){
-  running = false; cancelAnimationFrame(raf);
+  running = false; cancelAnimationFrame(raf); musicStop();
   resetWorld();
   root.classList.remove("on");
   document.documentElement.style.overflow = "";
@@ -1085,6 +1322,7 @@ root.addEventListener("click", async e=>{
     if(a.dataset.a === "savelogin"){ openAuth(()=>saveResult()); }
     if(a.dataset.a === "back"){ screen(S && S.over ? "end" : "start"); paintWallet(); }
     if(a.dataset.a === "shampoo"){ throwShampoo(); }
+    if(a.dataset.a === "mute"){ audioInit(); toggleMute(); }
     return;
   }
   const av = e.target.closest("[data-av]");
@@ -1107,9 +1345,10 @@ root.addEventListener("click", async e=>{
 window.addEventListener("resize", ()=>{ if(root.classList.contains("on")) resize3D(); });
 document.addEventListener("visibilitychange", ()=>{
   if(document.hidden && running && S && !S.over && !S.paused){ S.paused = true; screen("pause"); }
+  if(AC){ if(document.hidden) AC.suspend(); else AC.resume(); }
 });
 const gbtn = document.getElementById("gameOpen");
 if(gbtn) gbtn.addEventListener("click", open);
 if(location.hash === "#game") setTimeout(open, 200);
-window.saunaGame = { open, close, refresh: ()=>{ if(root.classList.contains("on")){ loadWallet(); loadLB(); } } };
+window.saunaGame = { open, close, refresh: ()=>{ if(root.classList.contains("on")){ loadWallet(); loadLB(); loadMissions(); } } };
 })();
