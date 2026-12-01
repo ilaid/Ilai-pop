@@ -8,7 +8,7 @@
 /* ---------- Settings (easy to change) ---------- */
 const CHASER_NAME = "הרודפת";      // ← שם הדמות שרודפת (בינתיים)
 const DURATION    = 60;            // seconds to reach the sauna
-const LIVES       = 3;             // hits until caught (+1 with spare towel)
+const LIVES       = 1;             // one life! (+1 per spare towel bought, for one run)
 
 /* ---------- Styles ---------- */
 const css = `
@@ -79,11 +79,12 @@ root.innerHTML = `
     <div class="g-title">ברח לסאונה!</div>
     <p class="g-story">נגמר האימון. הסאונה מחכה בסוף המסדרון…<br>
       אבל <b>${esc(CHASER_NAME)}</b> רודפת אחריך עם <b>שמפו ביד אחת ומרכך ביד השנייה</b> 🧴🧴 ורוצה לעשות לך חפיפה!<br>
-      יש לך <b>דקה</b> להגיע לסאונה. 3 החלקות – ונתפסת.</p>
+      יש לך <b>דקה</b> להגיע לסאונה. <b>יש לך רק חיים אחד</b> – החלקה אחת ונתפסת! (בחנות אפשר לקנות ❤️ נוסף לריצה)</p>
     <div class="g-ctrl">
       <div>👆 החלקת אצבע למעלה = <b>קפיצה</b> (שלוליות, נחשולים, שלט "רטוב")</div>
       <div>👇 למטה = <b>החלקה</b> (מתחת לברזנט שנפל)</div>
       <div>👈 👉 ימינה / שמאלה = <b>לזוז מסלול</b></div>
+      <div>🥶 <b>מכת קור!</b> מדי פעם הכל קופא – זזים לאט וקופצים נמוך. להחזיק מעמד!</div>
       <div>🩴 <b>זריקת כפכף של אילן!</b> כשרואים את הכפכף עף – לזוז מסלול או להתכופף 👇</div>
       <div>🔥 תאסוף אש בדרך = נקודות + כסף לחנות 🛒</div>
     </div>
@@ -175,7 +176,7 @@ let S = null, raf = 0, last = 0;
 function newState(){
   return { t:0, dist:0, v:13, lane:0, xv:0, jy:0, vy:0, slideUntil:0, hits:0, inv:0, slipUntil:0,
     fire:0, objs:[], spawn:1.1, msg:"", msgUntil:0, shake:0, chaser:0.15, over:false, won:false, paused:false,
-    lives:LIVES, shield:0, magnet:false, double:false, shampoo:0, chaserSlip:0, coins:0 };
+    cold:0, nextCold:rnd(9,13), lives:LIVES, shield:0, magnet:false, double:false, shampoo:0, chaserSlip:0, coins:0 };
 }
 
 /* ---------- Spawning ---------- */
@@ -223,7 +224,7 @@ function act(dir){
   if(!S || S.over || S.paused || !running) return;
   if(dir==="L") S.lane = Math.max(-1, S.lane-1);
   if(dir==="R") S.lane = Math.min(1, S.lane+1);
-  if(dir==="U" && S.jy <= 0.001){ S.vy = 6.4; S.slideUntil = 0; }
+  if(dir==="U" && S.jy <= 0.001){ S.vy = S.t < S.cold ? 5.2 : 6.4; S.slideUntil = 0; }
   if(dir==="D"){ if(S.jy > 0.05) S.vy = -9; S.slideUntil = S.t + 0.7; }
 }
 let tx=0, ty=0, tUsed=true;
@@ -279,7 +280,14 @@ function update(dt){
   const d = S.v*dt;
   S.dist += d;
   // lane smoothing
-  S.xv += (S.lane - S.xv) * Math.min(1, dt*14);
+  const frozen = S.t < S.cold;
+  S.xv += (S.lane - S.xv) * Math.min(1, dt*(frozen ? 2.6 : 14));
+  // cold strike every ~12–18s (not in the last seconds)
+  if(S.t >= S.nextCold && S.t < DURATION - 6){
+    S.cold = S.t + 4.5; S.nextCold = S.t + rnd(12,18);
+    flash("🥶 מכת קור!", 1.3);
+    if(navigator.vibrate) try{navigator.vibrate([60,60,60])}catch(e){}
+  }
   // jump physics
   if(S.jy > 0 || S.vy > 0){ S.vy -= 17*dt; S.jy = Math.max(0, S.jy + S.vy*dt); if(S.jy===0) S.vy = 0; }
   // spawn
@@ -470,6 +478,7 @@ function drawPlayer(){
   ctx.save();
   ctx.translate(x, y);
   if(S.t < S.slipUntil) ctx.rotate(Math.sin((S.slipUntil - S.t)*18)*0.35);
+  if(S.t < S.cold){ ctx.translate(Math.sin(S.t*60)*2, 0); ctx.filter = "hue-rotate(170deg) saturate(1.4)"; }
   const h = (sliding ? 0.55 : 1.1) * s, u = h/10;
   const run = S.jy > 0 || sliding ? 0 : Math.sin(S.t*16);
   ctx.lineCap = "round";
@@ -580,6 +589,28 @@ function drawHUD(){
     ctx.strokeText(S.msg, W/2, H*0.24); ctx.fillText(S.msg, W/2, H*0.24);
   }
 }
+let flakes = null;
+function drawFrost(left){
+  const a = Math.min(1, left/0.6, (4.5 - left)/0.4 + 0.2);
+  // icy vignette
+  const g = ctx.createRadialGradient(W/2, H/2, Math.min(W,H)*0.25, W/2, H/2, Math.max(W,H)*0.75);
+  g.addColorStop(0, "rgba(170,220,255,0)"); g.addColorStop(1, `rgba(170,225,255,${0.75*a})`);
+  ctx.fillStyle = g; ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = `rgba(200,235,255,${0.18*a})`; ctx.fillRect(0,0,W,H);
+  // snowflakes
+  if(!flakes) flakes = Array.from({length:40}, ()=>({x:Math.random(), y:Math.random(), s:0.6+Math.random(), v:0.15+Math.random()*0.25}));
+  ctx.globalAlpha = a; ctx.font = "16px serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for(const f of flakes){
+    const y = ((f.y + S.t*f.v) % 1) * H, x = f.x*W + Math.sin(S.t*2 + f.y*9)*12;
+    ctx.save(); ctx.translate(x,y); ctx.scale(f.s,f.s); ctx.fillText("❄️",0,0); ctx.restore();
+  }
+  ctx.globalAlpha = 1;
+  // shivering player label
+  ctx.font = `900 ${Math.min(22, W*0.055)}px Rubik,sans-serif`; ctx.direction = "rtl";
+  ctx.lineWidth = 4; ctx.strokeStyle = "#0b3d6e"; ctx.fillStyle = "#e6f6ff";
+  const tx = W/2 + Math.sin(S.t*40)*3;
+  ctx.strokeText(`קופא! עוד ${Math.ceil(left)}…`, tx, H*0.31); ctx.fillText(`קופא! עוד ${Math.ceil(left)}…`, tx, H*0.31);
+}
 function draw(){
   ctx.save();
   if(S.shake > 0) ctx.translate((Math.random()-0.5)*14, (Math.random()-0.5)*10);
@@ -591,6 +622,7 @@ function draw(){
   for(const o of objs) if(o.z < PZ) drawObj(o);
   drawChaser();
   ctx.restore();
+  if(S.t < S.cold) drawFrost(S.cold - S.t);
   drawHUD();
 }
 
@@ -616,14 +648,14 @@ function play(){
   screen(null);
   S = newState(); running = false;
   const inv = getInv();
-  if(inv.p_towel){ S.lives++; }
+  if(inv.p_towel){ S.lives += Math.min(2, inv.p_towel); }
   if(inv.p_slippers){ S.shield = 1; }
   if(inv.p_magnet){ S.magnet = true; }
   if(inv.p_double){ S.double = true; }
   S.shampoo = Math.min(3, inv.p_shampoo || 0);
   setInv({});
   const pw = $(".g-powers"); pw.classList.toggle("on", S.shampoo > 0); pw.querySelector("b").textContent = S.shampoo;
-  const used = [inv.p_towel&&"❤️ לב נוסף", inv.p_slippers&&"🩴 כפכפים", inv.p_magnet&&"🧲 מגנט", inv.p_double&&"💰 דאבל", S.shampoo&&`🧴 x${S.shampoo}`].filter(Boolean);
+  const used = [inv.p_towel&&`❤️ +${Math.min(2,inv.p_towel)} חיים`, inv.p_slippers&&"🩴 כפכפים", inv.p_magnet&&"🧲 מגנט", inv.p_double&&"💰 דאבל", S.shampoo&&`🧴 x${S.shampoo}`].filter(Boolean);
   if(used.length) setTimeout(()=>flash(used.join(" · "), 1.6), 2300);
   startLoop();
   countdown(3, ()=>{ running = true; });
