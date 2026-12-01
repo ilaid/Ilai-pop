@@ -181,6 +181,13 @@ body{
 @keyframes svgsteam{0%{opacity:0;transform:translateY(10px) scale(.7)}30%{opacity:.8}100%{opacity:0;transform:translateY(-40px) scale(1.4)}}
 .future .drip{animation:drip 1s infinite linear}
 @keyframes drip{0%{transform:translateY(-6px);opacity:0}30%{opacity:1}100%{transform:translateY(24px);opacity:0}}
+.game-cta{margin-top:12px;width:100%;display:flex;align-items:center;gap:12px;text-align:right;font-family:inherit;cursor:pointer;
+  background:linear-gradient(135deg,#ffd21f,#ff8a00);border:4px solid #fff;border-radius:20px;padding:12px 14px;color:#3a2200;box-shadow:0 6px 0 #b05a00,0 12px 24px #0004;animation:ctaPulse 2s infinite}
+.game-cta b{display:block;font-size:22px;font-weight:900}
+.game-cta small{display:block;font-size:14px;font-weight:600}
+.game-cta .gc-e{font-size:34px}
+.game-cta .gc-go{margin-inline-start:auto;background:var(--red);color:#fff;font-weight:900;border-radius:999px;padding:8px 14px;white-space:nowrap}
+@keyframes ctaPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.02)}}
 .full-msg,.past-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px}
 .full-msg{background:#ffe1e1;color:var(--red)}
 .past-msg{background:#eee;color:#777}
@@ -220,7 +227,7 @@ footer{margin-top:30px;text-align:center}
 </style>
 </head>
 <body>
-<div class="admin-bar" id="adminBar">🛠️ מצב מנהל – אתה יכול לבטל סאונות <button id="adminOut">יציאה</button></div>
+<div class="admin-bar" id="adminBar">🛠️ מצב מנהל – אפשר לבטל סאונות ולמחוק אנשים <button id="adminOut">יציאה</button></div>
 <div class="wrap">
 
   <!-- ===== Banner ===== -->
@@ -270,6 +277,11 @@ footer{margin-top:30px;text-align:center}
     </div>
   </section>
   <div class="countdown" id="countdown">טוען…</div>
+  <button class="game-cta" id="gameOpen">
+    <span class="gc-e">🏃‍♂️💨</span>
+    <span><b>משחק: ברח לסאונה!</b><small>דקה אחת. מסדרון אחד. מישהו עם שמפו ומרכך רודף אחריך 🧴🧴</small></span>
+    <span class="gc-go">שחק ▶</span>
+  </button>
 
   <!-- ===== Calendar ===== -->
   <div class="section-title">
@@ -295,6 +307,7 @@ footer{margin-top:30px;text-align:center}
       <li>אסור לדבר על האימון. בסאונה מדברים רק על כמה חם.</li>
       <li>ב-<b dir="ltr">19:35</b> המציל מחייך. ב-<b dir="ltr">20:00</b> המציל כבר לא מחייך.</li>
       <li>4 מקומות פתוחים <b>+ צוות החסות + אילן</b>. לאילן יש מקום שמור, ואף אחד לא יושב עליו. אף פעם. 👑</li>
+      <li>שם אחד לכל טלפון בכל יום. ו<b>בלי תרגילים</b>: רון 1 ורון 2, או "מעיין המלכה" ו"מעין" – זה אותו בן אדם 😉</li>
       <li>טל, דן, אלתי ואיתן לא צריכים להירשם. הם <b>תמיד</b> שם. אולי הם גרים בסאונה.</li>
       <li>נרשמת ולא הגעת? צוות החסות <b>יזכור</b>.</li>
     </ol>
@@ -508,7 +521,7 @@ function render(){
       <li class="${r.mine?"mine":""}">
         <span class="av">${avatarFor(r.name)}</span>
         <span class="nm">${esc(r.name)}</span>
-        ${r.mine && !past && !canc ? `<button class="x" data-del="${r.id}" data-name="${esc(r.name)}" title="הסר">✕</button>`:""}
+        ${(r.mine && !past && !canc) || ADMIN_PIN ? `<button class="x" data-del="${r.id}" data-name="${esc(r.name)}" ${r.mine?"":"data-admin=\"1\""} title="הסר">✕</button>`:""}
       </li>`).join("");
     for(let k=list.length;k<MAX;k++) lis += `<li class="empty">${past?"—":"מקום פנוי 🪑"}</li>`;
     html += `
@@ -564,8 +577,9 @@ const ADD_MSGS = [
 ];
 const ERRS = {
   FULL:"מלא! מישהו הקדים אותך 🏃‍♂️",
-  DUPLICATE:"השם הזה כבר רשום ביום הזה 👀",
-  BAD_NAME:"שם בין 1 ל-24 תווים, בבקשה",
+  DUPLICATE:"כבר יש מישהו בשם הזה ביום הזה 👀 רק אחד מכל שם!",
+  ONE_PER_PHONE:"כבר נרשמת מהטלפון הזה ליום הזה 📱 רק שם אחד לכל טלפון",
+  BAD_NAME:"צריך שם אמיתי (לפחות 2 אותיות) 🙃",
   BAD_DAY:"אין סאונה ביום הזה 🙃",
   OUT_OF_RANGE:"התאריך הזה מחוץ לטווח ההרשמה",
   CANCELLED:"הסאונה ביום הזה בוטלה 🛠️",
@@ -595,8 +609,10 @@ document.addEventListener("click", async ev=>{
   if(del){
     if(!confirm(`להסיר את ${del.dataset.name}? המציל יתאכזב 😢`)) return;
     try{
-      const ok = await rpc("sauna_remove",{p_id:del.dataset.del,p_token:TOKEN});
-      toast(ok ? "הוסרת. נתראה בסאונה הבאה 👋" : "אפשר להסיר רק מהמכשיר שנרשמת ממנו", !ok);
+      const ok = del.dataset.admin && ADMIN_PIN
+        ? await rpc("sauna_admin_remove",{p_id:del.dataset.del,p_pin:ADMIN_PIN})
+        : await rpc("sauna_remove",{p_id:del.dataset.del,p_token:TOKEN});
+      toast(ok ? (del.dataset.admin ? "המנהל העיף את " + del.dataset.name + " 🦵" : "הוסרת. נתראה בסאונה הבאה 👋") : "אפשר להסיר רק מהמכשיר שנרשמת ממנו", !ok);
     }catch(e){ toast(errText(e), true); }
     await load();
     return;
@@ -776,5 +792,6 @@ setInterval(lifeguardMood,60000);
 setInterval(()=>{ if(!document.hidden && !busy && !document.activeElement?.matches("input")) load(); },30000);
 load();
 </script>
+<script src="game.js"></script>
 </body>
 </html>
