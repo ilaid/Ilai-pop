@@ -84,6 +84,7 @@ root.innerHTML = `
       <div>👆 החלקת אצבע למעלה = <b>קפיצה</b> (שלוליות, נחשולים, שלט "רטוב")</div>
       <div>👇 למטה = <b>החלקה</b> (מתחת לברזנט שנפל)</div>
       <div>👈 👉 ימינה / שמאלה = <b>לזוז מסלול</b></div>
+      <div>🩴 <b>זריקת כפכף של אילן!</b> כשרואים את הכפכף עף – לזוז מסלול או להתכופף 👇</div>
       <div>🔥 תאסוף אש בדרך = נקודות + כסף לחנות 🛒</div>
     </div>
     <div class="g-wallet">🔥 בארנק: <span class="wal">…</span></div>
@@ -199,6 +200,11 @@ function spawnPattern(){
     if(Math.random() < 0.5){ S.objs.push({k:"tarp", lane:9, z}); }
     else { const l = pick(lanes); blocked=[l]; S.objs.push({k:"tarp", lane:l, z}); }
   }
+  // Ilan throws a flip-flop
+  if(r >= 0.88 || (S.t > 10 && Math.random() < 0.12)){
+    const l = pick(lanes.filter(x=>!blocked.includes(x)).concat(blocked.length ? [] : lanes));
+    if(l !== undefined){ blocked.push(l); S.objs.push({k:"flip", lane:l, z, spin:Math.random()*6}); flash("🩴 אילן זורק כפכף!", 1); }
+  }
   // combo: a puddle right after, in another lane (later in the run)
   if(S.t > 15 && Math.random() < 0.35){
     const l = pick(lanes.filter(x=>!blocked.includes(x)));
@@ -258,7 +264,7 @@ function hit(kind){
   }
   S.hits++; S.inv = S.t + 1.4; S.shake = 0.35; S.slipUntil = S.t + 0.6;
   if(navigator.vibrate) try{navigator.vibrate(120)}catch(e){}
-  flash(kind==="tarp" ? "נתקעת בברזנט! 😵" : kind==="sign" ? "נכנסת בשלט! 🚧" : "החלקת! 💦", 1);
+  flash(kind==="tarp" ? "נתקעת בברזנט! 😵" : kind==="sign" ? "נכנסת בשלט! 🚧" : kind==="flip" ? "חטפת כפכף מאילן! 🩴" : "החלקת! 💦", 1);
   if(S.hits >= S.lives) end(false);
 }
 function progress(){ return Math.min(1, S.t/DURATION); }
@@ -285,7 +291,7 @@ function update(dt){
   const myLane = Math.round(S.xv);
   const sliding = S.t < S.slideUntil;
   for(const o of S.objs){
-    const pz = o.z; o.z -= d;
+    const pz = o.z; o.z -= d + (o.k === "flip" ? 9*dt : 0);
     if(o.done) continue;
     const same = o.lane === 9 || o.lane === myLane;
     if(o.k === "fire"){
@@ -299,6 +305,7 @@ function update(dt){
       else if(o.k === "wave" && S.jy < 0.4) hit("wave");
       else if(o.k === "sign" && S.jy < 0.6) hit("sign");
       else if(o.k === "tarp" && !sliding) hit("tarp");
+      else if(o.k === "flip" && !sliding) hit("flip");
     }
   }
   S.objs = S.objs.filter(o => o.z > NEAR && !(o.k==="fire" && o.done));
@@ -429,6 +436,23 @@ function drawObj(o){
     ctx.fillStyle = "#8d9197"; ctx.fillRect(a[0], b[1]-0.05*s, b[0]-a[0], 0.08*s);
     ctx.fillStyle = "#c8161d"; ctx.font = `900 ${Math.max(6,0.16*s)}px Rubik,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="middle"; ctx.direction="rtl";
     ctx.fillText("⬇ להתכופף", (a[0]+b[0])/2, py(1.2,z));
+  } else if(o.k === "flip"){
+    // red warning shadow on the floor
+    const sh = P(x,0,z);
+    ctx.fillStyle = "rgba(200,22,29,.35)"; ctx.beginPath(); ctx.ellipse(sh[0], sh[1], 0.3*s, Math.max(1,0.08*s), 0, 0, 7); ctx.fill();
+    const c = P(x, 1.0 + Math.sin(S.t*7 + o.spin)*0.08, z);
+    ctx.save(); ctx.translate(c[0], c[1]); ctx.rotate(S.t*14 + o.spin);
+    const L = 0.5*s, Wd = 0.22*s;
+    ctx.fillStyle = "#1546a8"; ctx.beginPath(); ctx.ellipse(0, 0, Wd, L, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#0d2f78"; ctx.beginPath(); ctx.ellipse(0, 0, Wd*0.7, L*0.85, 0, 0, 7); ctx.fill();
+    ctx.strokeStyle = "#ffd21f"; ctx.lineWidth = Math.max(1.5, 0.05*s); ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(-Wd*0.9, L*0.1); ctx.lineTo(0, -L*0.55); ctx.lineTo(Wd*0.9, L*0.1); ctx.stroke();
+    ctx.restore();
+    if(z > 8){
+      ctx.font = `900 ${Math.max(9,0.16*s)}px Rubik,sans-serif`; ctx.textAlign="center"; ctx.textBaseline="bottom"; ctx.direction="rtl";
+      ctx.lineWidth = 3; ctx.strokeStyle = "#000"; ctx.strokeText("👑 מאילן", c[0], c[1]-0.45*s);
+      ctx.fillStyle = "#ffd21f"; ctx.fillText("👑 מאילן", c[0], c[1]-0.45*s);
+    }
   } else if(o.k === "fire"){
     const c = P(x, 0.55 + Math.sin(S.t*6 + z)*0.06, z);
     ctx.font = `${Math.max(8,0.42*s)}px serif`; ctx.textAlign="center"; ctx.textBaseline="middle";
