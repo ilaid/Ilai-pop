@@ -62,6 +62,7 @@ const css = `
 #game .g-powers b{position:absolute;top:-6px;left:-6px;background:#0b1f4d;color:#fff;border-radius:50%;width:26px;height:26px;font-size:14px;display:grid;place-items:center;font-family:Rubik,sans-serif}
 #game .g-earn{margin-top:8px;font-weight:900;color:#17a34a}
 #game .g-act{display:flex;gap:8px}
+#game .g-mini{border:none;border-radius:999px;background:#0b1f4d;color:#fff;font-family:inherit;font-weight:800;font-size:14px;padding:6px 12px;cursor:pointer}
 #game .g-act .g-btn{flex:1}
 `;
 const st = document.createElement("style"); st.textContent = css; document.head.appendChild(st);
@@ -99,7 +100,7 @@ root.innerHTML = `
     <div class="g-score end-s"></div>
     <div class="g-sub end-d"></div>
     <div class="g-earn end-e"></div>
-    <form class="g-save"><input maxlength="24" placeholder="השם שלך לטבלה" required><button type="submit">שמור שיא 🏆</button></form>
+    <button class="g-btn alt g-save-login" data-a="savelogin" style="display:none">🔐 התחבר כדי לשמור את השיא ולקבל את ה-🔥</button>
     <div class="g-lb"><h4>🏆 טבלת השיאים</h4><ol class="lb"></ol></div>
     <div class="g-act">
       <button class="g-btn" data-a="play">עוד סיבוב 🔄</button>
@@ -612,37 +613,59 @@ function end(won){
     : `${CHASER_NAME} תפסה אותך ועשתה לך חפיפה מלאה. עם מרכך. פעמיים.`;
   $(".end-s").textContent = sc;
   $(".end-d").textContent = `🔥 ${S.fire} אש · ${Math.round(progress()*100)}% מהמסדרון`;
-  const inp = $(".g-save input"); inp.value = lsGet("sauna_game_name") || lsGet("sauna_name") || "";
-  $(".g-save").style.display = sc > 0 ? "flex" : "none";
-  $(".g-save button").disabled = false;
   lastScore = sc; lastWon = won; myName = "";
+  lastEarn = Math.min(250, S.fire * (S.double ? 2 : 1) + (won ? 30 : 0));
+  saved = false;
   $(".g-powers").classList.remove("on");
-  const earn = Math.min(250, S.fire * (S.double ? 2 : 1) + (won ? 30 : 0));
-  $(".end-e").textContent = earn ? "מעביר לארנק…" : "";
-  if(earn){
-    rpc("sauna_wallet_award", {p_token:TOKEN, p_coins:earn})
-      .then(total=>{ wallet.coins = total; $(".end-e").textContent = `+${earn} 🔥 נכנסו לארנק (יש לך ${total}) 🛒`; paintWallet(); })
-      .catch(err=>{ $(".end-e").textContent = errText(err); });
-  }
   setTimeout(()=>screen("end"), 700);
+  saveResult();
+}
+let lastEarn = 0, saved = false;
+async function saveResult(){
+  const btn = $(".g-save-login");
+  if(saved) return;
+  if(!SESSION){
+    btn.style.display = (lastScore > 0 || lastEarn > 0) ? "block" : "none";
+    $(".end-e").textContent = "";
+    loadLB();
+    return;
+  }
+  btn.style.display = "none";
+  saved = true;
+  const msgs = [];
+  if(lastEarn > 0){
+    try{ const total = await rpc("sa_award", {p_session:SESSION, p_coins:lastEarn}); wallet.coins = total; msgs.push(`+${lastEarn} 🔥 נכנסו לארנק (יש לך ${total}) 🛒`); }
+    catch(err){ msgs.push(errText(err)); }
+  }
+  if(lastScore > 0){
+    try{
+      const rank = await rpc("sa_score", {p_session:SESSION, p_score:lastScore, p_won:lastWon});
+      myName = ME ? ME.name : "";
+      msgs.push(rank === 1 ? "👑 מקום ראשון בטבלה!" : `🏆 מקום ${rank} בטבלה`);
+    }catch(err){ msgs.push(errText(err)); }
+  }
+  $(".end-e").textContent = msgs.join(" · ");
+  paintWallet();
   loadLB();
 }
 
 /* ---------- Wallet & shop ---------- */
 let wallet = {coins:0, owned:[], look:{}};
 let look = {};
-function getInv(){ try{ return JSON.parse(lsGet("sauna_inv") || "{}") || {}; }catch(e){ return {}; } }
-function setInv(v){ lsSet("sauna_inv", JSON.stringify(v)); }
+const invKey = ()=> "sauna_inv_" + (ME ? ME.name : "guest");
+function getInv(){ try{ return JSON.parse(lsGet(invKey()) || "{}") || {}; }catch(e){ return {}; } }
+function setInv(v){ lsSet(invKey(), JSON.stringify(v)); }
 async function loadWallet(){
+  if(!SESSION){ wallet = {coins:0, owned:[], look:{}}; look = {}; paintWallet(); return; }
   try{
-    const r = await rpc("sauna_wallet_get", {p_token:TOKEN});
+    const r = await rpc("sa_me", {p_session:SESSION});
     const w = Array.isArray(r) ? r[0] : r;
     if(w){ wallet = {coins:w.coins, owned:w.owned||[], look:w.look||{}}; look = wallet.look; }
   }catch(e){}
   paintWallet();
 }
 function paintWallet(){
-  root.querySelectorAll(".wal").forEach(e=>e.textContent = wallet.coins);
+  root.querySelectorAll(".wal").forEach(e=>e.innerHTML = SESSION ? wallet.coins : `<button class="g-mini" data-a="login">🔐 התחבר כדי לאסוף ולקנות</button>`);
   const inv = getInv();
   const parts = Object.keys(inv).filter(k=>inv[k]>0 && ITEMS[k]).map(k=>ITEMS[k].e + (inv[k]>1?`x${inv[k]}`:""));
   $(".inv-line").textContent = parts.length ? "מוכן לריצה הבאה: " + parts.join(" ") : "";
@@ -674,7 +697,7 @@ function renderShop(){
 async function buy(k){
   const it = ITEMS[k]; if(!it) return;
   try{
-    const left = await rpc("sauna_buy", {p_token:TOKEN, p_item:k});
+    const left = await rpc("sa_buy", {p_session:SESSION, p_item:k});
     wallet.coins = left;
     if(it.s === "power"){ const inv = getInv(); inv[k] = (inv[k]||0) + 1; setInv(inv); toast(`${it.e} ${it.n} מחכה לך בריצה הבאה!`); }
     else { wallet.owned.push(k); look = Object.assign({}, look, {[it.s]:k}); wallet.look = look; toast(`קנית ${it.n}! תראה איך זה יושב עליך 😎`); }
@@ -683,7 +706,7 @@ async function buy(k){
 }
 async function wear(slot, k){
   try{
-    const lk = await rpc("sauna_equip", {p_token:TOKEN, p_slot:slot, p_item:k||null});
+    const lk = await rpc("sa_equip", {p_session:SESSION, p_slot:slot, p_item:k||null});
     look = lk || {}; wallet.look = look;
   }catch(e){ toast(errText(e), true); }
   renderShop();
@@ -709,19 +732,6 @@ async function loadLB(){
     : `<li>עוד אין שיאים. תהיה הראשון! 🏁</li>`;
   root.querySelectorAll(".lb").forEach(l=>l.innerHTML = html);
 }
-$(".g-save").addEventListener("submit", async e=>{
-  e.preventDefault();
-  const name = $(".g-save input").value.trim();
-  if(!name) return;
-  $(".g-save button").disabled = true;
-  try{
-    const rank = await rpc("sauna_score_add", {p_name:name, p_score:lastScore, p_won:lastWon});
-    lsSet("sauna_game_name", name); myName = name;
-    toast(rank === 1 ? "👑 מקום ראשון! אתה מלך המסדרון!" : `נשמר! אתה במקום ${rank} 🏆`);
-    $(".g-save").style.display = "none";
-  }catch(err){ toast(errText(err), true); $(".g-save button").disabled = false; }
-  loadLB();
-});
 
 /* ---------- Open / close ---------- */
 function open(){
@@ -745,7 +755,12 @@ root.addEventListener("click", async e=>{
     if(a.dataset.a === "play") play();
     if(a.dataset.a === "close") close();
     if(a.dataset.a === "resume"){ screen(null); countdown(2, ()=>{ S.paused = false; }); }
-    if(a.dataset.a === "shop"){ screen("shop"); renderShop(); loadWallet(); }
+    if(a.dataset.a === "shop"){
+      if(!SESSION){ openAuth(()=>{ screen("shop"); renderShop(); loadWallet(); }); return; }
+      screen("shop"); renderShop(); loadWallet();
+    }
+    if(a.dataset.a === "login"){ openAuth(()=>loadWallet()); }
+    if(a.dataset.a === "savelogin"){ openAuth(()=>saveResult()); }
     if(a.dataset.a === "back"){ screen(S && S.over ? "end" : "start"); paintWallet(); }
     if(a.dataset.a === "shampoo"){ throwShampoo(); }
     return;
@@ -772,5 +787,5 @@ document.addEventListener("visibilitychange", ()=>{
 const btn = document.getElementById("gameOpen");
 if(btn) btn.addEventListener("click", open);
 if(location.hash === "#game") setTimeout(open, 200);
-window.saunaGame = { open, close };
+window.saunaGame = { open, close, refresh: ()=>{ if(root.classList.contains("on")){ loadWallet(); loadLB(); } } };
 })();

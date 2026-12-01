@@ -2,7 +2,7 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
-<meta name="app-version" content="2026-12-01-2">
+<meta name="app-version" content="2026-12-01-3">
 <meta http-equiv="Cache-Control" content="no-cache">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>סאונה רמת נגב – הרשמה</title>
@@ -204,6 +204,24 @@ body{
 .fig .f-hand{position:absolute;top:34px;right:-2px;font-size:15px;line-height:1;z-index:2}
 .fig .f-name{position:absolute;bottom:0;left:-4px;right:-4px;text-align:center;font-size:10px;font-weight:800;color:#fff;text-shadow:0 1px 0 #000;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .fig.big{transform:scale(1.9);transform-origin:top center;margin:0 auto 70px}
+.acct-bar{position:sticky;top:0;z-index:41;background:var(--navy);color:#fff;font-weight:800;display:flex;align-items:center;justify-content:center;gap:10px;padding:8px 12px;border-bottom:3px solid #6aa8ff;flex-wrap:wrap}
+.acct-bar button{background:var(--yellow);color:#3a2200;border:none;border-radius:999px;padding:6px 14px;font-family:inherit;font-weight:900;cursor:pointer}
+.acct-bar button.out{background:#fff3;color:#fff}
+.admin-bar{top:44px}
+.auth-bg{position:fixed;inset:0;z-index:95;background:#000b;display:none;align-items:center;justify-content:center;padding:16px}
+.auth-bg.on{display:flex}
+.auth-box{width:100%;max-width:380px;background:var(--cream);border:4px solid var(--yellow);border-radius:22px;padding:16px;box-shadow:0 10px 40px #000a}
+.auth-tabs{display:flex;gap:6px;margin-bottom:12px}
+.auth-tabs button{flex:1;border:2px solid var(--navy);background:#fff;color:var(--navy);border-radius:12px;padding:9px;font-family:inherit;font-weight:900;font-size:16px;cursor:pointer}
+.auth-tabs button.on{background:var(--navy);color:#fff}
+#authForm label{display:block;font-weight:800;margin-bottom:10px;color:var(--navy)}
+#authForm input{display:block;width:100%;margin-top:4px;border:2px solid #d9c59f;border-radius:12px;padding:11px;font-family:inherit;font-size:16px;background:#fff}
+.auth-note{font-size:13px;color:var(--muted);margin-bottom:8px}
+#authGo{width:100%;border:none;border-radius:14px;padding:13px;font-family:inherit;font-weight:900;font-size:18px;background:var(--yellow);color:#3a2200;box-shadow:0 4px 0 #b07600;cursor:pointer}
+.auth-cancel{width:100%;margin-top:8px;border:none;background:none;font-family:inherit;font-weight:700;color:var(--muted);cursor:pointer;padding:6px}
+.join-btn{display:block;width:calc(100% - 28px);margin:0 14px 14px;border:none;border-radius:12px;padding:12px;font-family:inherit;font-weight:900;font-size:17px;cursor:pointer;color:#3a2200;background:var(--yellow);box-shadow:0 3px 0 #b07600}
+.join-btn.login{background:#fff;border:2px solid var(--navy);color:var(--navy);box-shadow:none;font-size:15px}
+.in-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px;background:#effcf3;color:var(--ok);border:2px solid var(--ok)}
 .full-msg,.past-msg{margin:0 14px 14px;text-align:center;font-weight:800;border-radius:12px;padding:10px}
 .full-msg{background:#ffe1e1;color:var(--red)}
 .past-msg{background:#eee;color:#777}
@@ -243,7 +261,20 @@ footer{margin-top:30px;text-align:center}
 </style>
 </head>
 <body>
-<div class="admin-bar" id="adminBar">🛠️ מצב מנהל – אפשר לבטל סאונות ולמחוק אנשים <button id="adminOut">יציאה</button></div>
+<div class="acct-bar" id="acctBar"></div>
+<div class="auth-bg" id="authBg">
+  <div class="auth-box">
+    <div class="auth-tabs"><button data-tab="login" class="on">כניסה</button><button data-tab="register">משתמש חדש</button></div>
+    <form id="authForm">
+      <label>שם מלא (פרטי + משפחה)<input name="u" maxlength="24" autocomplete="username" placeholder="למשל: רון כהן" required></label>
+      <label>סיסמה<input name="p" type="password" maxlength="60" autocomplete="current-password" placeholder="לפחות 4 תווים" required></label>
+      <p class="auth-note" id="authNote">נכנסים פעם אחת בכל טלפון. אותו משתמש להרשמה לסאונה ולמשחק.</p>
+      <button type="submit" id="authGo">כניסה 🔓</button>
+      <button type="button" class="auth-cancel" id="authCancel">ביטול</button>
+    </form>
+  </div>
+</div>
+<div class="admin-bar" id="adminBar">🛠️ מצב מנהל – אפשר לבטל סאונות ולמחוק אנשים <button id="adminReset">🔑 איפוס סיסמה</button><button id="adminOut">יציאה</button></div>
 <div class="wrap">
 
   <!-- ===== Banner ===== -->
@@ -324,7 +355,8 @@ footer{margin-top:30px;text-align:center}
       <li>ב-<b dir="ltr">19:35</b> המציל מחייך. ב-<b dir="ltr">20:00</b> המציל כבר לא מחייך.</li>
       <li>4 מקומות פתוחים <b>+ צוות החסות + אילן</b>. לאילן יש מקום שמור, ואף אחד לא יושב עליו. אף פעם. 👑</li>
       <li>ההרשמה פתוחה <b>רק לשבוע הנוכחי</b>. ובשם – רק אותיות, בלי אימוג׳י 🙏</li>
-      <li>שם אחד לכל טלפון בכל יום. ו<b>בלי תרגילים</b>: רון 1 ורון 2, או "מעיין המלכה" ו"מעין" – זה אותו בן אדם 😉</li>
+      <li>כל אחד נרשם <b>עם משתמש וסיסמה</b> – אז אין יותר "רון 1" ו"רון 2" ואין להירשם בשם של מישהו אחר 🔐</li>
+      <li>כל משתמש פעם אחת בכל יום. ו<b>בלי תרגילים</b>: רון 1 ורון 2, או "מעיין המלכה" ו"מעין" – זה אותו בן אדם 😉</li>
       <li>טל, דן, אלתי ואיתן לא צריכים להירשם. הם <b>תמיד</b> שם. אולי הם גרים בסאונה.</li>
       <li>נרשמת ולא הגעת? צוות החסות <b>יזכור</b>.</li>
     </ol>
@@ -488,6 +520,8 @@ function uuid(){
   if (crypto.randomUUID) return crypto.randomUUID();
   return "10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>c/4).toString(16));
 }
+let SESSION = lsGet("sauna_session");
+let ME = null; // {name}
 let TOKEN = lsGet("sauna_token");
 if(!TOKEN){TOKEN = uuid(); lsSet("sauna_token",TOKEN);}
 
@@ -526,7 +560,7 @@ async function load(){
   const from = iso(weekStart), to = iso(addDays(weekStart, WEEKS*7-1));
   try{
     const [rows, canc] = await Promise.all([
-      rpc("sauna_list",{p_from:from,p_to:to,p_token:TOKEN}),
+      rpc("sa_list",{p_from:from,p_to:to,p_session:SESSION}),
       rpc("sauna_cancelled",{p_from:from,p_to:to})
     ]);
     try{
@@ -612,11 +646,10 @@ function render(){
       </div>
       ${past ? `<div class="past-msg">הסאונה הזאת כבר התאדתה 💨</div>`
         : canc ? `<div class="full-msg" style="margin-top:10px">הסאונה מבוטלת, ההרשמה סגורה 😢 נתראה בפעם הבאה!</div>`
+        : list.some(r=>r.mine) ? `<div class="in-msg">✔ אתה רשום! תביא מגבת 🧖</div>`
         : full ? `<div class="full-msg">מלא! תנסה יום אחר, או תביא דלי משלך 🪣</div>`
-        : `<form class="add" data-date="${key}">
-             <input name="n" maxlength="24" placeholder="השם שלך (רק אותיות)" value="${esc(savedName)}" autocomplete="name" required>
-             <button type="submit">אני בא! 🔥</button>
-           </form>`}
+        : !SESSION ? `<button class="join-btn login" data-login="1">🔐 התחבר כדי להירשם</button>`
+        : `<button class="join-btn" data-join="${key}">אני בא! 🔥</button>`}
       ${past || canc ? "" : `<a class="share" target="_blank" rel="noopener" href="${waLink(d,list.length)}">📲 תשלח לחבר׳ה בוואטסאפ</a>`}
       ${ADMIN_PIN && !past ? (canc
           ? `<button class="admin-btn restore" data-restore="${key}">✅ להחזיר את הסאונה</button>`
@@ -650,33 +683,28 @@ const ERRS = {
   BAD_DAY:"אין סאונה ביום הזה 🙃",
   OUT_OF_RANGE:"התאריך הזה מחוץ לטווח ההרשמה",
   CANCELLED:"הסאונה ביום הזה בוטלה 🛠️",
-  BAD_PIN:"קוד מנהל שגוי 🔒"
+  BAD_PIN:"קוד מנהל שגוי 🔒",
+  LOGIN_REQUIRED:"צריך להתחבר קודם 🔐",
+  NEED_FULL_NAME:"צריך שם מלא אמיתי: שם פרטי + שם משפחה, רק אותיות 🙏",
+  SHORT_PASS:"סיסמה של לפחות 4 תווים 🔑",
+  NAME_TAKEN:"כבר יש משתמש עם השם הזה. אם זה אתה – תיכנס בלשונית ׳כניסה׳",
+  BAD_LOGIN:"שם או סיסמה לא נכונים 🔒",
+  ALREADY_IN:"אתה כבר רשום ליום הזה ✔",
+  NO_USER:"אין משתמש בשם הזה 🤔"
 };
-function errText(e){for(const k in ERRS) if((e.message||"").includes(k)) return ERRS[k]; return "משהו השתבש 🥶 נסו שוב";}
+function errText(e){
+  const m = (e && e.message) || "";
+  if(ERRS[m]) return ERRS[m];
+  const k = Object.keys(ERRS).filter(k=>m.includes(k)).sort((a,b)=>b.length-a.length)[0];
+  return k ? ERRS[k] : "משהו השתבש 🥶 נסו שוב";
+}
 
 document.addEventListener("input", ev=>{
   const i = ev.target;
-  if(i.matches && i.matches("form.add input, .g-save input")){
+  if(i.matches && i.matches('#authForm input[name="u"]')){
     const clean = i.value.replace(/[^א-תa-zA-Z '"׳״.\-]/g, "");
     if(clean !== i.value){ i.value = clean; toast("רק אותיות 🙂", true); }
   }
-});
-document.addEventListener("submit", async ev=>{
-  const f = ev.target.closest("form.add"); if(!f) return;
-  ev.preventDefault();
-  if(busy) return;
-  const name = f.n.value.trim().replace(/\s+/g," ");
-  if(!NAME_RE.test(name)){ toast("רק שם, בלי אימוג׳י ובלי מספרים 🙏", true); return; }
-  if(!name) return;
-  busy = true; f.querySelector("button").disabled = true;
-  try{
-    await rpc("sauna_add",{p_date:f.dataset.date,p_name:name,p_token:TOKEN});
-    lsSet("sauna_name",name);
-    toast(ADD_MSGS[Math.floor(Math.random()*ADD_MSGS.length)](name));
-    splash();
-  }catch(e){ toast(errText(e), true); }
-  busy = false;
-  await load();
 });
 
 document.addEventListener("click", async ev=>{
@@ -686,12 +714,27 @@ document.addEventListener("click", async ev=>{
     try{
       const ok = del.dataset.admin && ADMIN_PIN
         ? await rpc("sauna_admin_remove",{p_id:del.dataset.del,p_pin:ADMIN_PIN})
-        : await rpc("sauna_remove",{p_id:del.dataset.del,p_token:TOKEN});
-      toast(ok ? (del.dataset.admin ? "המנהל העיף את " + del.dataset.name + " 🦵" : "הוסרת. נתראה בסאונה הבאה 👋") : "אפשר להסיר רק מהמכשיר שנרשמת ממנו", !ok);
+        : await rpc("sa_leave",{p_id:del.dataset.del,p_session:SESSION});
+      toast(ok ? (del.dataset.admin ? "המנהל העיף את " + del.dataset.name + " 🦵" : "הוסרת. נתראה בסאונה הבאה 👋") : "אפשר להסיר רק את עצמך", !ok);
     }catch(e){ toast(errText(e), true); }
     await load();
     return;
   }
+  const jb = ev.target.closest("[data-join]");
+  if(jb){
+    if(busy) return;
+    busy = true; jb.disabled = true;
+    try{
+      await rpc("sa_join",{p_date:jb.dataset.join,p_session:SESSION});
+      const n = (ME && ME.name || "").split(" ")[0];
+      toast(ADD_MSGS[Math.floor(Math.random()*ADD_MSGS.length)](n));
+      splash();
+    }catch(e){ toast(errText(e), true); if((e.message||"").includes("LOGIN_REQUIRED")) logout(true); }
+    busy = false;
+    await load();
+    return;
+  }
+  if(ev.target.closest("[data-login]")){ openAuth(); return; }
   const cc = ev.target.closest("[data-coach]");
   if(cc){
     const date = cc.dataset.coach;
@@ -820,6 +863,75 @@ document.getElementById("factB").onclick = showFact;
     st.appendChild(s);
   }
 })();
+
+/* ===== Accounts ===== */
+let authTab = "login", authDone = null;
+function paintAcct(){
+  const bar = document.getElementById("acctBar");
+  bar.innerHTML = SESSION && ME
+    ? `👤 שלום, ${esc(ME.name)} <button class="out" id="logoutBtn">יציאה</button>`
+    : SESSION ? `👤 מחובר` + ` <button class="out" id="logoutBtn">יציאה</button>`
+    : `👤 עוד לא התחברת <button id="loginBtn">התחברות / משתמש חדש</button>`;
+}
+function setTab(t){
+  authTab = t;
+  document.querySelectorAll(".auth-tabs button").forEach(b=>b.classList.toggle("on", b.dataset.tab===t));
+  document.getElementById("authGo").textContent = t === "login" ? "כניסה 🔓" : "יצירת משתמש ✨";
+  document.querySelector('#authForm input[name="p"]').autocomplete = t === "login" ? "current-password" : "new-password";
+  document.getElementById("authNote").textContent = t === "login"
+    ? "נכנסים פעם אחת בכל טלפון. אותו משתמש להרשמה לסאונה ולמשחק."
+    : "השם שלך יופיע ברשימה, על הספסל ובטבלת השיאים. תזכור את הסיסמה! 🧠";
+}
+function openAuth(done){ authDone = done || null; setTab("login"); document.getElementById("authBg").classList.add("on"); setTimeout(()=>document.querySelector('#authForm input[name="u"]').focus(), 50); }
+function closeAuth(){ document.getElementById("authBg").classList.remove("on"); }
+async function loadMe(){
+  if(!SESSION){ ME = null; paintAcct(); return; }
+  try{
+    const r = await rpc("sa_me",{p_session:SESSION});
+    const m = Array.isArray(r) ? r[0] : r;
+    ME = m ? {name:m.name, coins:m.coins, owned:m.owned||[], look:m.look||{}} : null;
+  }catch(e){ if((e.message||"").includes("LOGIN_REQUIRED")){ logout(true); return; } }
+  paintAcct();
+}
+function logout(silent){
+  if(SESSION && !silent) rpc("sa_logout",{p_session:SESSION}).catch(()=>{});
+  SESSION = null; ME = null; try{localStorage.removeItem("sauna_session")}catch(e){}
+  paintAcct(); render();
+  if(window.saunaGame && window.saunaGame.refresh) window.saunaGame.refresh();
+  if(silent) toast("צריך להתחבר מחדש 🔐", true);
+}
+document.querySelector(".auth-tabs").addEventListener("click", e=>{ const b = e.target.closest("[data-tab]"); if(b) setTab(b.dataset.tab); });
+document.getElementById("authCancel").onclick = closeAuth;
+document.getElementById("authForm").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const f = e.target, name = f.u.value.trim().replace(/\s+/g," "), pass = f.p.value;
+  const btn = document.getElementById("authGo"); btn.disabled = true;
+  try{
+    SESSION = authTab === "login"
+      ? await rpc("sa_login",{p_name:name,p_pass:pass})
+      : await rpc("sa_register",{p_name:name,p_pass:pass,p_device:TOKEN});
+    lsSet("sauna_session", SESSION);
+    f.p.value = "";
+    closeAuth();
+    await loadMe();
+    toast(authTab === "login" ? `ברוך שובך ${ME ? ME.name.split(" ")[0] : ""}! 👋` : `ברוך הבא ${ME ? ME.name.split(" ")[0] : ""}! 🎉 עכשיו אפשר להירשם`);
+    await load();
+    if(window.saunaGame && window.saunaGame.refresh) window.saunaGame.refresh();
+    if(authDone){ const d = authDone; authDone = null; d(); }
+  }catch(err){ toast(errText(err), true); }
+  btn.disabled = false;
+});
+document.getElementById("acctBar").addEventListener("click", e=>{
+  if(e.target.id === "loginBtn") openAuth();
+  if(e.target.id === "logoutBtn" && confirm("לצאת מהמשתמש בטלפון הזה?")){ logout(false); toast("יצאת. נתראה 👋"); }
+});
+document.getElementById("adminReset").onclick = async ()=>{
+  const n = prompt("השם המלא של המשתמש שצריך סיסמה חדשה:"); if(!n) return;
+  const np = prompt(`סיסמה חדשה ל${n} (לפחות 4 תווים):`); if(!np) return;
+  try{ await rpc("sa_admin_reset",{p_name:n,p_new:np,p_pin:ADMIN_PIN}); toast(`הסיסמה של ${n} שונתה 🔑`); }
+  catch(e){ toast(errText(e), true); }
+};
+paintAcct(); loadMe();
 
 /* ===== Admin (main phone only) ===== */
 async function adminLogin(){
