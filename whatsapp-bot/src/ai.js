@@ -43,13 +43,10 @@ export function buildTranscript(messages, timeZone) {
 export async function askAboutMessages({ groupName, messages, instruction, config }) {
   const transcript = buildTranscript(messages, config.timeZone);
 
-  const response = await client.beta.messages.create({
+  const params = {
     model: config.model,
     max_tokens: 16000,
     output_config: { effort: config.effort },
-    // If the model declines for safety reasons, retry on a fallback model automatically.
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
     system: SYSTEM_PROMPT,
     messages: [
       {
@@ -61,7 +58,17 @@ export async function askAboutMessages({ groupName, messages, instruction, confi
           `ההוראה שלי: ${instruction}`,
       },
     ],
-  });
+  };
+
+  // Haiku has no server-side fallback; on Opus / Sonnet, a safety decline is
+  // retried automatically on a fallback model.
+  const response = config.model.includes("haiku")
+    ? await client.messages.create(params)
+    : await client.beta.messages.create({
+        ...params,
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+      });
 
   if (response.stop_reason === "refusal") {
     return "לא הצלחתי לענות על הבקשה הזאת.";
