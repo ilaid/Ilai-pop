@@ -35,6 +35,7 @@ const client = new Client({
 });
 
 let myId = null; // e.g. "972501234567@c.us"
+const myIds = new Set(); // all ids that mean "me": phone id and the newer LID
 const busy = new Set(); // group ids currently being summarized
 
 // ---------------------------------------------------------------------------
@@ -55,6 +56,15 @@ client.on("disconnected", (reason) => {
 
 client.on("ready", async () => {
   myId = client.info.wid._serialized;
+  myIds.add(myId);
+  try {
+    const [me] = await client.getContactLidAndPhone([myId]);
+    if (me?.lid) myIds.add(me.lid);
+    if (me?.pn) myIds.add(me.pn);
+  } catch (err) {
+    console.error("לא הצלחתי לקבל LID:", err.message);
+  }
+  console.log("המזהים שלי:", [...myIds].join(", "));
   store.pruneOlderThan(config.keepDays ?? 30);
   const groups = store.watchedGroups();
   console.log(`הבוט פועל. קבוצות במעקב: ${groups.length ? groups.map((g) => g.name).join(", ") : "אין עדיין"}`);
@@ -81,7 +91,8 @@ client.on("message_create", async (msg) => {
 
     // 1) commands: only from me, only in my "message yourself" chat or in a group
     if (msg.fromMe && body.startsWith(P)) {
-      const isSelfChat = !isGroup && (msg.from === msg.to || chatId === myId);
+      const isSelfChat = !isGroup && (msg.from === msg.to || myIds.has(chatId) || (await isChatWithMyself(msg)));
+      console.log(`פקודה: "${body}" | צ'אט: ${chatId} | עם עצמי: ${isSelfChat} | קבוצה: ${isGroup}`);
       if (isSelfChat || isGroup) {
         await handleCommand(body.slice(P.length).trim(), { isGroup, chatId, msg });
         return; // commands are not stored as group content
@@ -97,6 +108,21 @@ client.on("message_create", async (msg) => {
     console.error("שגיאה בטיפול בהודעה:", err);
   }
 });
+
+async function isChatWithMyself(msg) {
+  try {
+    const chat = await msg.getChat();
+    if (myIds.has(chat.id._serialized)) return true;
+    const contact = await chat.getContact();
+    if (contact?.isMe) {
+      myIds.add(chat.id._serialized); // remember for next time
+      return true;
+    }
+  } catch (err) {
+    console.error("בדיקת צ'אט עצמי נכשלה:", err.message);
+  }
+  return false;
+}
 
 function serialize(id) {
   return typeof id === "object" && id !== null ? id._serialized : String(id);
