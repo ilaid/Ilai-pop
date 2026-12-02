@@ -20,10 +20,16 @@ if (!process.env.ANTHROPIC_API_KEY) {
   process.exit(1);
 }
 
+// Use the regular Google Chrome if it is installed (more reliable on Mac than
+// the browser puppeteer downloads). CHROME_PATH in .env overrides this.
+const MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const chromePath = process.env.CHROME_PATH || (fs.existsSync(MAC_CHROME) ? MAC_CHROME : undefined);
+
 const client = new Client({
   authStrategy: new LocalAuth({ dataPath: ".wwebjs_auth" }),
   puppeteer: {
     headless: true,
+    ...(chromePath ? { executablePath: chromePath } : {}),
     args: ["--no-sandbox", "--disable-setuid-sandbox"],
   },
 });
