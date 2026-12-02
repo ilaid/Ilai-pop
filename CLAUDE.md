@@ -115,6 +115,12 @@ comes in, so no chart stacks more than four rows.
   off the QT year.
 - A week belongs to the month holding its **Tuesday**; a week whose Tuesday and
   Thursday fall in different months is dead and carries no number.
+- **A monthly chart is gated in MONTHS, never in seconds** (`tfMon`/`tfUpTo`).
+  Pine counts a month as a twelfth of a year, 2628000 s, not as 30 days, so a
+  4 month bar is 10512000 s — just past a ceiling once written as `10368000`
+  ("four months"), and every slow row vanished on the 4 month chart and nowhere
+  else. Any new top-end gate goes through `tfUpTo(secs, months)`; `months = 0`
+  means the level is off on monthly.
 - Friday, a dead week and the weekend carry no number: colourless cell, and a
   mark holds the link's place in the chain so every row reads the same levels
   in the same order whatever the day.
