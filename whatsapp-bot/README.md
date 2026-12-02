@@ -160,7 +160,7 @@ npm start
 ```bash
 npm install -g pm2
 cd ~/Ilai-pop/whatsapp-bot
-pm2 start caffeinate --name wa-bot -- -is node src/index.js
+pm2 start "caffeinate -is node src/index.js" --name wa-bot
 pm2 save
 pm2 startup
 ```
