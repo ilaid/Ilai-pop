@@ -165,6 +165,10 @@ ${P}בחר <מספר או שם> - לבחור על איזו קבוצה הפקוד
 ${P}סכם - סיכום מאז הסיכום הקודם (או 24 השעות האחרונות)
 ${P}סכם היום / ${P}סכם 3 שעות / ${P}סכם 2 ימים / ${P}סכם 100 הודעות / ${P}סכם הכל
 ${P}סכם 5 שעות רק מה שקשור לטיול - אפשר להוסיף הוראה משלך אחרי הטווח
+${P}סכם מאז חדש תעשה רשימה לפי קטגוריות - מההודעה האחרונה שיש בה "חדש" ועד הסוף
+
+${P}משימות - המשימות הקבועות (למשל רשימת קניות כל שישי)
+${P}משימה <שם> - להריץ משימה קבועה עכשיו
 
 ${P}שאל <שאלה> - שאלה על מה שנכתב, למשל: ${P}שאל מה החליטו לגבי שישי?
 ${P}<כל הוראה אחרת> - למשל: ${P}תכין רשימה של כל מי שאמר שהוא מגיע`;
@@ -204,6 +208,27 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
     case "summary":
     case "sum":
       return cmdSummary(arg, { isGroup, chatId });
+
+    case "משימות":
+    case "tasks": {
+      const tasks = scheduledTasks();
+      if (!tasks.length) return reply("אין משימות קבועות. מגדירים אותן ב-config.json תחת scheduled.", chatId, isGroup);
+      return reply(
+        "*משימות קבועות:*\n" +
+          tasks.map((t) => `• ${t.name}: קבוצה "${t.group}", ${(t.days || ["כל יום"]).join(", ")} ב-${t.time}`).join("\n") +
+          `\n\nלהריץ עכשיו: ${P}משימה <שם>`,
+        chatId,
+        isGroup
+      );
+    }
+
+    case "משימה":
+    case "task": {
+      const tasks = scheduledTasks();
+      const t = tasks.find((x) => x.name === arg) || tasks.find((x) => arg && x.name.includes(arg));
+      if (!t) return reply(`לא מצאתי משימה כזאת. לרשימה: ${P}משימות`, chatId, isGroup);
+      return runTask(t);
+    }
 
     case "שאל":
     case "ask":
@@ -311,6 +336,10 @@ function targetGroup(isGroup, chatId) {
 function parseRange(arg) {
   const s = arg.trim();
   let m;
+  if ((m = s.match(/^(מאז|from)\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s*(.*)$/i))) {
+    const word = m[2] || m[3] || m[4];
+    return { fromWord: word, label: `מההודעה האחרונה עם "${word}"`, rest: m[5] };
+  }
   if ((m = s.match(/^(הכל|הכול|all)(?=\s|$)\s*(.*)$/i))) {
     return { sinceTs: 0, label: "כל ההודעות השמורות", rest: m[2] };
   }
@@ -356,6 +385,23 @@ function selectMessages(groupId, range) {
   let msgs = store.readMessages(groupId);
   if (range.sinceTs !== undefined) msgs = msgs.filter((m) => m.ts > range.sinceTs);
   if (range.lastN !== undefined) msgs = msgs.slice(-range.lastN);
+  if (range.fromWord) {
+    // whole-word match, so "חדש" does not match "חדשה" or "חדשות"
+    const esc = range.fromWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}])${esc}($|[^\\p{L}\\p{N}])`, "iu");
+    let idx = -1;
+    for (let i = msgs.length - 1; i >= 0; i--) {
+      if (wordRe.test(msgs[i].text)) {
+        idx = i;
+        break;
+      }
+    }
+    if (idx === -1) {
+      range.notFound = true;
+      return [];
+    }
+    msgs = msgs.slice(idx); // from that message (inclusive) to the end
+  }
   const max = config.maxMessagesPerRequest ?? 1500;
   return msgs.slice(-max);
 }
@@ -376,23 +422,31 @@ async function cmdSummary(arg, { isGroup, chatId }) {
     };
   }
 
-  await runSummary(group, range, extra, chatId, isGroup);
+  await runSummary(group, range, { extra }, chatId, isGroup);
 }
 
-async function runSummary(group, range, extra, chatId, isGroup) {
+/**
+ * @param {object} opts  { extra?: string, instruction?: string, title?: string }
+ *   instruction replaces the default "summarize" instruction (used by scheduled tasks).
+ */
+async function runSummary(group, range, opts, chatId, isGroup) {
+  const { extra = "", instruction: custom, title = "סיכום" } = opts || {};
   if (busy.has(group.id)) return reply("כבר עובד על סיכום לקבוצה הזאת, רגע...", chatId, isGroup);
   const msgs = selectMessages(group.id, range);
+  if (range.notFound) {
+    return reply(`לא מצאתי ב*${group.name}* הודעה עם המילה "${range.fromWord}".`, chatId, isGroup);
+  }
   if (!msgs.length) return reply(`אין הודעות חדשות ב*${group.name}* (${range.label}).`, chatId, isGroup);
 
   busy.add(group.id);
   try {
     const instruction =
-      `סכם את ההודעות (${range.label}).` + (extra ? ` דגש מיוחד: ${extra}` : "");
+      (custom || `סכם את ההודעות (${range.label}).`) + (extra ? ` דגש מיוחד: ${extra}` : "");
     const answer = await askAboutMessages({ groupName: group.name, messages: msgs, instruction, config });
     store.updateState((s) => {
       if (s.groups[group.id]) s.groups[group.id].lastSummaryAt = Date.now();
     });
-    await reply(`*סיכום ${group.name}* (${range.label}, ${msgs.length} הודעות)\n\n${answer}`, chatId, isGroup);
+    await reply(`*${title} ${group.name}* (${range.label}, ${msgs.length} הודעות)\n\n${answer}`, chatId, isGroup);
   } catch (err) {
     console.error("שגיאה בסיכום:", err);
     await reply(`משהו השתבש בסיכום: ${err.message}`, chatId, isGroup);
@@ -431,7 +485,7 @@ async function maybeAutoSummaryByCount(groupId) {
   const g = store.watchedGroups().find((x) => x.id === groupId);
   const since = g.lastSummaryAt ?? g.addedAt;
   if (store.countMessagesSince(groupId, since) >= every) {
-    await runSummary(g, { sinceTs: since, label: `${every} הודעות חדשות` }, "", myId, false);
+    await runSummary(g, { sinceTs: since, label: `${every} הודעות חדשות` }, {}, myId, false);
   }
 }
 
@@ -461,7 +515,66 @@ setInterval(async () => {
   for (const g of store.watchedGroups()) {
     const since = g.lastSummaryAt ?? Date.now() - 86400e3;
     if (store.countMessagesSince(g.id, since) === 0) continue;
-    await runSummary(g, { sinceTs: since, label: "סיכום יומי" }, "", myId, false);
+    await runSummary(g, { sinceTs: since, label: "סיכום יומי" }, {}, myId, false);
+  }
+}, 60 * 1000);
+
+// ---------------------------------------------------------------------------
+// Scheduled tasks (config.json -> scheduled): e.g. a shopping list every Friday
+// ---------------------------------------------------------------------------
+
+const HEB_DAYS = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+
+function localWeekday() {
+  const en = new Intl.DateTimeFormat("en-US", { timeZone: config.timeZone, weekday: "short" }).format(new Date());
+  return HEB_DAYS[["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(en)];
+}
+
+function scheduledTasks() {
+  return (config.scheduled || []).filter((t) => t.enabled !== false);
+}
+
+function taskIsDueToday(task) {
+  const days = task.days || ["כל יום"];
+  return days.includes("כל יום") || days.some((d) => d.replace(/^יום\s*/, "") === localWeekday());
+}
+
+async function runTask(task) {
+  const g = store.watchedGroups().find((x) => x.name === task.group) ||
+    store.watchedGroups().find((x) => x.name.includes(task.group));
+  if (!g) {
+    return sendToMe(
+      `לא הצלחתי להריץ את המשימה "${task.name}": הקבוצה "${task.group}" לא במעקב.\n` +
+        `הוסף אותה עם ${P}הוסף ${task.group}`
+    );
+  }
+  let range;
+  if (task.from) {
+    range = { fromWord: task.from, label: `מההודעה האחרונה עם "${task.from}"` };
+  } else {
+    range = (task.range && parseRange(task.range)) || {
+      sinceTs: g.lastSummaryAt ?? Date.now() - 7 * 86400e3,
+      label: "מאז הפעם הקודמת",
+    };
+  }
+  await runSummary(g, range, { instruction: task.instruction, title: task.name }, myId, false);
+}
+
+setInterval(async () => {
+  if (!myId) return;
+  const { date, time } = localDateAndTime();
+  for (const task of scheduledTasks()) {
+    if (!task.time || time < task.time || !taskIsDueToday(task)) continue;
+    const last = store.getState().taskLastRun?.[task.name];
+    if (last === date) continue;
+    store.updateState((s) => {
+      s.taskLastRun = { ...(s.taskLastRun || {}), [task.name]: date };
+    });
+    try {
+      await runTask(task);
+    } catch (err) {
+      console.error(`שגיאה במשימה ${task.name}:`, err);
+    }
   }
 }, 60 * 1000);
 
