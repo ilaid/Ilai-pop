@@ -32,11 +32,16 @@ the script was never compiled.
 
 ### What the indicator is
 
-Nine levels, each a quarter of the one above, drawn one row per level with the
-slowest at the bottom of the pane:
+Ten levels, each a quarter of the one above, drawn one row per level with the
+slowest at the bottom of the pane. **The level numbers 1..10 run slowest
+first**, so the 16 Year row is level 1 and 5.625 Minute is level 10; `enN`,
+`yN`, `bxN`, `vlN` and `idx[N-1]` all follow that, and adding a level above the
+top means renumbering every one of them (`iSplit`'s own gate is the easy one to
+miss):
 
 | row | cell | numbers |
 |---|---|---|
+| 16 Year | 4 years | which quadrennial cycle of the 16; **2023–2026 is Q1**, 2027–2030 Q2, 2031–2034 Q3, 2035–2038 Q4, and 2039 opens the next sixteen. Numbers the same way backwards, so 2007–2010 was the Q1 before. |
 | Quadrennial | 1 year | which year of the four year cycle, 2023 opens it |
 | Yearly | 1 quarter | Q1 Jan-Mar .. Q4 Oct-Dec, April opens Q2 and the year's true open |
 | Quarter Split | ~16 market days | which quarter of the quarter, daily chart only |

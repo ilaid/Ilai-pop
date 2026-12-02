@@ -7,16 +7,23 @@ indicator("Sav FX - Cycles & Devil Marks", shorttitle="Sav FX", overlay=false, m
 //  Every unit of time is split into four sub units, so each level is a quarter
 //  of the level above it:
 //
-//    row              cell          numbers
-//    1 Quadrennial     1 year        which year of the four year cycle, 2023 .. 2026
-//    2 Yearly          13 weeks      which quarter of the year, by the week's Tuesday
-//    3 Quarter Split   ~16 bars      which quarter of the quarter, by trading days
-//    4 Weekly          1 week        which week of the month
-//    5 Daily           1 day         which day of the week, Mon 1 .. Thu 4
-//    6 6 Hour          6 hours       which session: Asia 1, London 2, AM 3, PM 4
-//    7 90 Minute       90 min        which 90 min of the session
-//    8 22.5 Minute     22.5 min      which 22.5 min of the 90 min
-//    9 5.625 Minute    5.625 min     which 5.625 min of the 22.5 min
+//    row               cell          numbers
+//     1 16 Year         4 years       which quadrennial cycle of the 16, 2023 opens it
+//     2 Quadrennial     1 year        which year of the four year cycle, 2023 .. 2026
+//     3 Yearly          13 weeks      which quarter of the year, by the week's Tuesday
+//     4 Quarter Split   ~16 bars      which quarter of the quarter, by trading days
+//     5 Weekly          1 week        which week of the month
+//     6 Daily           1 day         which day of the week, Mon 1 .. Thu 4
+//     7 6 Hour          6 hours       which session: Asia 1, London 2, AM 3, PM 4
+//     8 90 Minute       90 min        which 90 min of the session
+//     9 22.5 Minute     22.5 min      which 22.5 min of the 90 min
+//    10 5.625 Minute    5.625 min     which 5.625 min of the 22.5 min
+//
+//  THE 16 YEAR CYCLE sits above the four year one: its cell is a whole
+//  quadrennial cycle, and the cycle that closes with 2026 is its FIRST quarter.
+//  So 2023-2026 is Q1, 2027-2030 Q2, 2031-2034 Q3, 2035-2038 Q4, and 2039
+//  opens the next sixteen. Backwards it keeps numbering the same way, so
+//  2007-2010 was the Q1 of the cycle before.
 //
 //  Every cell is labelled with the chain of quarters that leads to it, from the
 //  highest of three levels down to its own: a 22.5 min cell reading  1-3-4  is
@@ -77,11 +84,12 @@ indicator("Sav FX - Cycles & Devil Marks", shorttitle="Sav FX", overlay=false, m
 //
 //  Every row whose cells are a fixed length also draws the next blocks ahead of
 //  the last bar, dashed, so the one running and the ones after it are read off
-//  the same ladder. The year, the quarter and the quarter split vary in length
-//  and are left out.
+//  the same ladder. The sixteen year cycle, the year, the quarter and the
+//  quarter split vary in length and are left out.
 //
-//  Per timeframe: the monthly and weekly charts show the four year cycle and its
-//  quarters, the daily chart the current year, its quarters and their splits, and
+//  Per timeframe: the monthly and weekly charts show the sixteen year cycle, the
+//  four year one and its quarters, the daily chart the current year, its
+//  quarters and their splits, and
 //  the week row starts on 12H and below. Lower down a row drops off its own end
 //  as a finer one comes in, so the pane never stacks more than four of them: the
 //  week row ends below 30m, and the daily row holds on down to 5m, where the
@@ -129,6 +137,7 @@ gridTZ  = "America/New_York"
 shiftMs = int(shiftH * 3600000)
 
 g_cyc = "Time Cycles"
+show16Y    = input.bool(true, "16 Year Cycles",     group = g_cyc, tooltip = "One cell per four year cycle: which quarter of the sixteen year cycle it is. The cycle that closes with 2026 is the first, so 2023-2026 reads Q1, 2027-2030 Q2, 2031-2034 Q3 and 2035-2038 Q4.")
 showCyc4   = input.bool(true, "Quadrennial Cycles", group = g_cyc, tooltip = "One cell per year: which year of the four year cycle it is. 2023 opens the cycle and 2026 closes it, so 2023 is year 1 and 2026 is year 4.")
 showQtYear = input.bool(true, "Yearly Cycles",      group = g_cyc, tooltip = "One cell per quarter: which quarter of the year it is. The year opens on the Monday of the week holding the first Tuesday of January, and is four quarters of exactly thirteen weeks, Q1 being January; a 53 week year gives the extra week to Q4. Every week belongs to the quarter of its own Tuesday. 2026 is 5 January, 6 April, 6 July and 5 October, closing on 3 January 2027.")
 showSplit  = input.bool(true, "Quarter Split",      group = g_cyc, tooltip = "One cell per quarter of a quarter, on the daily chart only. The weekly quarter's trading days are divided in four: a cell opens after a quarter, a half and three quarters of them, rounded to the nearest whole day with a half rounding up. Trading days are the weekdays less nine exchange holidays; Good Friday is a trading day, because the futures trade it. 2026 reads: Q1 63 trading days, 5 January, 28 January, 20 February, 13 March; Q2 62, 6 April, 28 April, 19 May, 11 June; Q3 64, 6 July, 28 July, 19 August, 11 September; Q4 62, 5 October, 27 October, 17 November, 10 December.")
@@ -141,7 +150,7 @@ show5625   = input.bool(true, "5.625 Minute",       group = g_cyc)
 
 g_lab = "Labels"
 showLabels  = input.bool(true, "Show Labels", group = g_lab)
-nameRows    = input.string("Down to the session", "Names Instead Of Numbers", options = ["Down to the session", "Down to the day", "Off"], group = g_lab, tooltip = "The slow rows read better as names than as numbers, and their cells are too narrow for a three link chain on a high timeframe. This picks how far down the names go: to the session row (2026, Q3, Week 3, Wed, Asia), only to the daily row, or off for numbers everywhere. Everything below the line prints numbers.")
+nameRows    = input.string("Down to the session", "Names Instead Of Numbers", options = ["Down to the session", "Down to the day", "Off"], group = g_lab, tooltip = "The slow rows read better as names than as numbers, and their cells are too narrow for a three link chain on a high timeframe. This picks how far down the names go: to the session row (2023-2026, 2026, Q3, Week 3, Wed, Asia), only to the daily row, or off for numbers everywhere. Everything below the line prints numbers.")
 appendNums  = input.bool(false, "Add Numbers After The Name", group = g_lab, tooltip = "Prints both, as Wed 3-3-3. Leave it off where the cell is too narrow to hold the two of them.")
 labelDepth  = input.int(3, "Levels Per Label", minval = 1, maxval = 3, group = g_lab, tooltip = "How many levels of the hierarchy each numbered cell prints. 3 gives 3-4-2 (grandparent-parent-self), 2 gives 4-2, 1 gives 2.")
 sepStr      = input.string("-", "Separator", options = ["-", ".", " "], group = g_lab)
@@ -183,26 +192,28 @@ borderCol = isDarkBg() ? #787b86 : color.new(color.black, 10)
 tfs     = timeframe.in_seconds()
 isDay1  = timeframe.isdaily and timeframe.multiplier == 1
 
-en1 = showCyc4   and tfs >= 21600 and tfs <= 10368000   // cell = 1 year
-en2 = showQtYear and tfs >= 21600 and tfs <= 10368000   // cell = 1 quarter
-en3 = showSplit  and isDay1                             // cell = a quarter of a quarter
-en4 = showWeekly and tfs >= 1800  and tfs <= 43200      // cell = 1 week, off on 1D and up
-en5 = showDaily  and tfs >= 300   and tfs <= 43200      // cell = 1 trading day, down to 5m
-en6 = show6H     and tfs >= 60    and tfs <= 21600      // cell = 1 session
-en7 = show90     and tfs <= 2700                        // cell = 90 min
-en8 = show225    and tfs <= 540                         // cell = 22.5 min, down to 9m
-en9 = show5625   and tfs <  300                         // cell = 5.625 min, below 5m only
+en1  = show16Y   and tfs >= 21600 and tfs <= 10368000   // cell = 4 years
+en2  = showCyc4   and tfs >= 21600 and tfs <= 10368000   // cell = 1 year
+en3  = showQtYear and tfs >= 21600 and tfs <= 10368000   // cell = 1 quarter
+en4  = showSplit  and isDay1                             // cell = a quarter of a quarter
+en5  = showWeekly and tfs >= 1800  and tfs <= 43200      // cell = 1 week, off on 1D and up
+en6  = showDaily  and tfs >= 300   and tfs <= 43200      // cell = 1 trading day, down to 5m
+en7  = show6H     and tfs >= 60    and tfs <= 21600      // cell = 1 session
+en8  = show90     and tfs <= 2700                        // cell = 90 min
+en9  = show225    and tfs <= 540                         // cell = 22.5 min, down to 9m
+en10 = show5625   and tfs <  300                         // cell = 5.625 min, below 5m only
 
 // each row owns one unit of vertical space; the slowest cycle sits at the bottom
-y1 = 1
-y2 = y1 + (en1 ? 1 : 0)
-y3 = y2 + (en2 ? 1 : 0)
-y4 = y3 + (en3 ? 1 : 0)
-y5 = y4 + (en4 ? 1 : 0)
-y6 = y5 + (en5 ? 1 : 0)
-y7 = y6 + (en6 ? 1 : 0)
-y8 = y7 + (en7 ? 1 : 0)
-y9 = y8 + (en8 ? 1 : 0)
+y1  = 1
+y2  = y1 + (en1 ? 1 : 0)
+y3  = y2 + (en2 ? 1 : 0)
+y4  = y3 + (en3 ? 1 : 0)
+y5  = y4 + (en4 ? 1 : 0)
+y6  = y5 + (en5 ? 1 : 0)
+y7  = y6 + (en6 ? 1 : 0)
+y8  = y7 + (en7 ? 1 : 0)
+y9  = y8 + (en8 ? 1 : 0)
+y10 = y9 + (en9 ? 1 : 0)
 
 
 // ─────────────────────────── intraday: 18:00 onwards ──────────────────────────
@@ -425,7 +436,7 @@ iSp = kIn < cut1 ? 1 : kIn < cut2 ? 2 : kIn < cut3 ? 3 : 4
 
 // the split row is drawn on the daily chart alone, so off it the level carries
 // no number and contributes no link to a chain
-iSplit = en3 ? iSp : na
+iSplit = en4 ? iSp : na
 
 // and back: the day trading day number k opens on. The weekday count is the
 // first guess, and every holiday up to AND INCLUDING the candidate pushes the
@@ -444,6 +455,15 @@ sEndTs = iSp == 4 ? qEndTs : tdDayOf(iSp == 1 ? cut1 : iSp == 2 ? cut2 : cut3)
 // the four year cycle runs 2023 2024 2025 2026: 2023 opens it, 2026 closes it.
 // 2023 is 3 mod 4, so (year + 1) mod 4 numbers it without ever going negative
 iCyc4 = int((qtYr + 1) % 4) + 1
+
+// AND THE 16 YEAR CYCLE ABOVE IT: four quadrennial cycles, with the one that
+// closes on 2026 as its first quarter. blk4 counts the four year blocks out
+// from 2023, so 2023-2026 is block 0 and reads Q1, and it keeps numbering the
+// same way backwards: 2019-2022 is block -1 and reads Q4 of the cycle before.
+blk4  = int(math.floor((qtYr - 2023) / 4.0))
+i16   = int(((blk4 % 4) + 4) % 4) + 1
+blkYr = 2023 + blk4 * 4                           // first year of this four year cell
+c16Yr = 2023 + int(math.floor(blk4 / 4.0)) * 16   // and of the sixteen holding it
 
 // A bar's time is drawn at the middle of its candle, so half a bar back puts an
 // edge in the gap between two candles rather than through the middle of one.
@@ -467,35 +487,41 @@ slowLeft = time - halfBar
 dayGap(int t) =>
     int(math.round((t - tdayMid) / MS_DAY))
 
+blk4Right  = dayStart + dayGap(yrStart(blkYr + 4)) * MS_DAY - halfBar
 cycRight   = dayStart + dayGap(yEndTs) * MS_DAY - halfBar
 qtrRight   = dayStart + dayGap(qEndTs) * MS_DAY - halfBar
 splitRight = dayStart + dayGap(sEndTs) * MS_DAY - halfBar
 
 // a cell is new when its own number changes, not when its left edge moves, so
 // the edges above are read once, on the bar that opens it
+blk4Id  = blkYr
 cycId   = qtYr
 qtrId   = qtYr * 10 + iQtr
 splitId = qtYr * 100 + iQtr * 10 + iSp
 
-// how far back the slow rows keep their cells: inside the current four year
-// cycle from the weekly chart up, where the whole cycle is the point, and inside
-// the current year below it, where older years are only clutter
+// how far back each slow row keeps its cells: the 16 year row holds its own
+// whole cycle, the rest go back to the current four year cycle from the weekly
+// chart up, where the cycle is the point, and to the current year below it,
+// where older years are only clutter. Two days of slack either way, because a
+// cell opens on the evening before its first date.
+c16First = yrStart(c16Yr)
 cycFirst = yrStart(qtYr - (iCyc4 - 1))
-// two days of slack, because a cell opens on the evening before its first date
+trim16   = c16First - 2 * MS_DAY
 slowTrim = (tfs >= 604800 ? cycFirst : yStartTs) - 2 * MS_DAY
 
 
 // ──────────────────────────── label construction ──────────────────────────────
-var int[] idx = array.new_int(9, na)
-array.set(idx, 0, iCyc4)
-array.set(idx, 1, iQtr)
-array.set(idx, 2, iSplit)
-array.set(idx, 3, iWeek)
-array.set(idx, 4, iDay)
-array.set(idx, 5, iSess)
-array.set(idx, 6, i90)
-array.set(idx, 7, i225)
-array.set(idx, 8, i5625)
+var int[] idx = array.new_int(10, na)
+array.set(idx, 0, i16)
+array.set(idx, 1, iCyc4)
+array.set(idx, 2, iQtr)
+array.set(idx, 3, iSplit)
+array.set(idx, 4, iWeek)
+array.set(idx, 5, iDay)
+array.set(idx, 6, iSess)
+array.set(idx, 7, i90)
+array.set(idx, 8, i225)
+array.set(idx, 9, i5625)
 
 // The chain of quarters ending at level `lvl`, highest level first.
 //
@@ -515,7 +541,7 @@ chainOf(int lvl, int depth, string sep) =>
         for i = lvl to 1
             if n < depth
                 int    v       = array.get(idx, i - 1)
-                bool   onChart = i != 3 or en3
+                bool   onChart = i != 4 or en4
                 string piece   = na(v) ? (onChart ? gapMark : "") : str.tostring(v)
                 if piece != ""
                     // the loop walks from the cell upwards, so the highest level
@@ -544,21 +570,22 @@ sessNameOf(int sv) =>
 
 // What a row shows when it is named rather than numbered. The numbers come in
 // as arguments, so a block that has not happened yet can be named off its own.
-nameOf(int lvl, int yrV, int qV, int spV, int wkV, int rawV, int sessV) =>
+nameOf(int lvl, int blkV, int yrV, int qV, int spV, int wkV, int rawV, int sessV) =>
     switch lvl
-        1 => str.tostring(yrV)
-        2 => "Q" + str.tostring(qV)
-        3 => na(spV) ? "" : "Q" + str.tostring(spV)
-        4 => na(wkV) ? "" : "Week " + str.tostring(wkV)
-        5 => dayNameOf(rawV)
-        6 => sessNameOf(sessV)
+        1 => str.tostring(blkV) + "-" + str.tostring(blkV + 3)
+        2 => str.tostring(yrV)
+        3 => "Q" + str.tostring(qV)
+        4 => na(spV) ? "" : "Q" + str.tostring(spV)
+        5 => na(wkV) ? "" : "Week " + str.tostring(wkV)
+        6 => dayNameOf(rawV)
+        7 => sessNameOf(sessV)
         => ""
 
 nameFor(int lvl) =>
-    nameOf(lvl, qtYr, iQtr, iSplit, iWeek, rawDay, iSess)
+    nameOf(lvl, blkYr, qtYr, iQtr, iSplit, iWeek, rawDay, iSess)
 
 // names reach down to this level, numbers take over below it
-namedDepth = nameRows == "Off" ? 0 : nameRows == "Down to the day" ? 5 : 6
+namedDepth = nameRows == "Off" ? 0 : nameRows == "Down to the day" ? 6 : 7
 numbered(int lvl) =>
     lvl > namedDepth
 
@@ -599,15 +626,16 @@ idxAt(int t) =>
 
 
 // ───────────────────────────────── drawing ────────────────────────────────────
-var box[] bx1 = array.new_box()
-var box[] bx2 = array.new_box()
-var box[] bx3 = array.new_box()
-var box[] bx4 = array.new_box()
-var box[] bx5 = array.new_box()
-var box[] bx6 = array.new_box()
-var box[] bx7 = array.new_box()
-var box[] bx8 = array.new_box()
-var box[] bx9 = array.new_box()
+var box[] bx1  = array.new_box()
+var box[] bx2  = array.new_box()
+var box[] bx3  = array.new_box()
+var box[] bx4  = array.new_box()
+var box[] bx5  = array.new_box()
+var box[] bx6  = array.new_box()
+var box[] bx7  = array.new_box()
+var box[] bx8  = array.new_box()
+var box[] bx9  = array.new_box()
+var box[] bx10 = array.new_box()
 
 // one box per cell: created when a new cell opens, and the row keeps only the
 // last `cellsKept` of them so the slower rows never lose their boxes to the
@@ -638,31 +666,34 @@ l225 = time - off225
 l562 = time - off5625
 
 if en1
-    cell(bx1, cycId != cycId[1], slowLeft, cycRight, y1, cellText(1), fillFor(1, iCyc4), slowTrim)
+    cell(bx1, blk4Id != blk4Id[1], slowLeft, blk4Right, y1, cellText(1), fillFor(1, i16), trim16)
 
 if en2
-    cell(bx2, qtrId != qtrId[1], slowLeft, qtrRight, y2, cellText(2), fillFor(2, iQtr), slowTrim)
+    cell(bx2, cycId != cycId[1], slowLeft, cycRight, y2, cellText(2), fillFor(2, iCyc4), slowTrim)
 
 if en3
-    cell(bx3, splitId != splitId[1], slowLeft, splitRight, y3, cellText(3), fillFor(3, iSplit), slowTrim)
+    cell(bx3, qtrId != qtrId[1], slowLeft, qtrRight, y3, cellText(3), fillFor(3, iQtr), slowTrim)
 
 if en4
-    cell(bx4, weekStart != weekStart[1], weekStart, weekStart + 5 * MS_DAY, y4, cellText(4), fillFor(4, iWeek), 0)
+    cell(bx4, splitId != splitId[1], slowLeft, splitRight, y4, cellText(4), fillFor(4, iSplit), slowTrim)
 
 if en5
-    cell(bx5, dayStart != dayStart[1], dayStart, dayStart + MS_DAY, y5, cellText(5), fillFor(5, iDay), 0)
+    cell(bx5, weekStart != weekStart[1], weekStart, weekStart + 5 * MS_DAY, y5, cellText(5), fillFor(5, iWeek), 0)
 
 if en6
-    cell(bx6, l6 != l6[1], l6, l6 + MS_6H, y6, cellText(6), fillFor(6, iSess), 0)
+    cell(bx6, dayStart != dayStart[1], dayStart, dayStart + MS_DAY, y6, cellText(6), fillFor(6, iDay), 0)
 
 if en7
-    cell(bx7, l90 != l90[1], l90, l90 + MS_90, y7, cellText(7), fillFor(7, i90), 0)
+    cell(bx7, l6 != l6[1], l6, l6 + MS_6H, y7, cellText(7), fillFor(7, iSess), 0)
 
 if en8
-    cell(bx8, l225 != l225[1], l225, l225 + MS_225, y8, cellText(8), fillFor(8, i225), 0)
+    cell(bx8, l90 != l90[1], l90, l90 + MS_90, y8, cellText(8), fillFor(8, i90), 0)
 
 if en9
-    cell(bx9, l562 != l562[1], l562, l562 + MS_5625, y9, cellText(9), fillFor(9, i5625), 0)
+    cell(bx9, l225 != l225[1], l225, l225 + MS_225, y9, cellText(9), fillFor(9, i225), 0)
+
+if en10
+    cell(bx10, l562 != l562[1], l562, l562 + MS_5625, y10, cellText(10), fillFor(10, i5625), 0)
 
 
 // ───────────────────────────── the blocks ahead ───────────────────────────────
@@ -676,35 +707,36 @@ var box[] fx = array.new_box()
 
 aheadOne(int lvl, int beg, int len, int probe) =>
     [c, q, w, d, raw, sn, n90, n225, n562] = idxAt(beg + probe)
-    array.set(idx, 0, c)
-    array.set(idx, 1, iQtr)      // the quarter is the year's own, not the month's
-    array.set(idx, 2, na)
-    array.set(idx, 3, w)
-    array.set(idx, 4, d)
-    array.set(idx, 5, sn)
-    array.set(idx, 6, n90)
-    array.set(idx, 7, n225)
-    array.set(idx, 8, n562)
-    int top = lvl == 4 ? y4 : lvl == 5 ? y5 : lvl == 6 ? y6 : lvl == 7 ? y7 : lvl == 8 ? y8 : y9
-    array.push(fx, box.new(left = beg, top = top, right = beg + len, bottom = top - 1, xloc = xloc.bar_time, bgcolor = fillFor(lvl, array.get(idx, lvl - 1)), border_color = borderCol, border_width = borderW, border_style = line.style_dashed, text = cellTextOf(lvl, nameOf(lvl, 0, iQtr, na, w, raw, sn)), text_color = textCol, text_size = textSizeIn))
+    array.set(idx, 0, i16)       // the four year block and the quarter are the
+    array.set(idx, 1, c)         // year's own, not anything read off the month
+    array.set(idx, 2, iQtr)
+    array.set(idx, 3, na)
+    array.set(idx, 4, w)
+    array.set(idx, 5, d)
+    array.set(idx, 6, sn)
+    array.set(idx, 7, n90)
+    array.set(idx, 8, n225)
+    array.set(idx, 9, n562)
+    int top = lvl == 5 ? y5 : lvl == 6 ? y6 : lvl == 7 ? y7 : lvl == 8 ? y8 : lvl == 9 ? y9 : y10
+    array.push(fx, box.new(left = beg, top = top, right = beg + len, bottom = top - 1, xloc = xloc.bar_time, bgcolor = fillFor(lvl, array.get(idx, lvl - 1)), border_color = borderCol, border_width = borderW, border_style = line.style_dashed, text = cellTextOf(lvl, nameOf(lvl, blkYr, 0, iQtr, na, w, raw, sn)), text_color = textCol, text_size = textSizeIn))
 
 if barstate.islast
     while array.size(fx) > 0
         box.delete(array.shift(fx))
     if aheadN > 0
         for k = 1 to aheadN
-            if en4
-                aheadOne(4, weekStart + k * 7 * MS_DAY, 5 * MS_DAY, 2 * MS_DAY)
             if en5
-                aheadOne(5, dayStart + k * MS_DAY, MS_DAY, MS_DAY / 2)
+                aheadOne(5, weekStart + k * 7 * MS_DAY, 5 * MS_DAY, 2 * MS_DAY)
             if en6
-                aheadOne(6, l6 + k * MS_6H, MS_6H, MS_6H / 2)
+                aheadOne(6, dayStart + k * MS_DAY, MS_DAY, MS_DAY / 2)
             if en7
-                aheadOne(7, l90 + k * MS_90, MS_90, MS_90 / 2)
+                aheadOne(7, l6 + k * MS_6H, MS_6H, MS_6H / 2)
             if en8
-                aheadOne(8, l225 + k * MS_225, MS_225, MS_225 / 2)
+                aheadOne(8, l90 + k * MS_90, MS_90, MS_90 / 2)
             if en9
-                aheadOne(9, l562 + k * MS_5625, MS_5625, MS_5625 / 2)
+                aheadOne(9, l225 + k * MS_225, MS_225, MS_225 / 2)
+            if en10
+                aheadOne(10, l562 + k * MS_5625, MS_5625, MS_5625 / 2)
 
 // the rows are drawn entirely with boxes; this hidden plot only satisfies Pine's
 // "at least one output" rule and is excluded from the pane and the scale
@@ -737,32 +769,34 @@ plot(0, "", display = display.none, editable = false)
 //
 //  TradingView allows 500 lines and 500 labels in total, shared with the Devil
 //  marks, and every level kept costs its own share: "Turns Kept Per Cycle"
-//  times however many levels are switched on.
+//  times however many of the ten levels are switched on.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 g_vl = "Cycle Dividers"
-vlOn1 = input.bool(false, "Quadrennial",   inline = "d1", group = g_vl)
-vlC1  = input.color(color.new(#b2b5be, 20), "", inline = "d1", group = g_vl)
-vlOn2 = input.bool(false, "Yearly",        inline = "d2", group = g_vl)
-vlC2  = input.color(color.new(#787b86, 25), "", inline = "d2", group = g_vl)
-vlOn3 = input.bool(false, "Quarter Split", inline = "d3", group = g_vl)
-vlC3  = input.color(color.new(#787b86, 30), "", inline = "d3", group = g_vl)
-vlOn4 = input.bool(false, "Weekly",        inline = "d4", group = g_vl)
-vlC4  = input.color(color.new(#787b86, 30), "", inline = "d4", group = g_vl)
-vlOn5 = input.bool(false, "Daily",         inline = "d5", group = g_vl)
-vlC5  = input.color(color.new(#787b86, 35), "", inline = "d5", group = g_vl)
-vlOn6 = input.bool(false, "6 Hour",        inline = "d6", group = g_vl)
-vlC6  = input.color(color.new(#787b86, 35), "", inline = "d6", group = g_vl)
-vlOn7 = input.bool(true,  "90 Minute",     inline = "d7", group = g_vl)
-vlC7  = input.color(color.new(#787b86, 35), "", inline = "d7", group = g_vl)
-vlOn8 = input.bool(true,  "22.5 Minute",   inline = "d8", group = g_vl)
-vlC8  = input.color(color.new(#787b86, 45), "", inline = "d8", group = g_vl)
-vlOn9 = input.bool(false, "5.625 Minute",  inline = "d9", group = g_vl)
-vlC9  = input.color(color.new(#787b86, 55), "", inline = "d9", group = g_vl)
+vlOn1  = input.bool(false, "16 Year",       inline = "d1",  group = g_vl)
+vlC1   = input.color(color.new(#b2b5be, 15), "", inline = "d1",  group = g_vl)
+vlOn2  = input.bool(false, "Quadrennial",   inline = "d2",  group = g_vl)
+vlC2   = input.color(color.new(#b2b5be, 20), "", inline = "d2",  group = g_vl)
+vlOn3  = input.bool(false, "Yearly",        inline = "d3",  group = g_vl)
+vlC3   = input.color(color.new(#787b86, 25), "", inline = "d3",  group = g_vl)
+vlOn4  = input.bool(false, "Quarter Split", inline = "d4",  group = g_vl)
+vlC4   = input.color(color.new(#787b86, 30), "", inline = "d4",  group = g_vl)
+vlOn5  = input.bool(false, "Weekly",        inline = "d5",  group = g_vl)
+vlC5   = input.color(color.new(#787b86, 30), "", inline = "d5",  group = g_vl)
+vlOn6  = input.bool(false, "Daily",         inline = "d6",  group = g_vl)
+vlC6   = input.color(color.new(#787b86, 35), "", inline = "d6",  group = g_vl)
+vlOn7  = input.bool(false, "6 Hour",        inline = "d7",  group = g_vl)
+vlC7   = input.color(color.new(#787b86, 35), "", inline = "d7",  group = g_vl)
+vlOn8  = input.bool(true,  "90 Minute",     inline = "d8",  group = g_vl)
+vlC8   = input.color(color.new(#787b86, 35), "", inline = "d8",  group = g_vl)
+vlOn9  = input.bool(true,  "22.5 Minute",   inline = "d9",  group = g_vl)
+vlC9   = input.color(color.new(#787b86, 45), "", inline = "d9",  group = g_vl)
+vlOn10 = input.bool(false, "5.625 Minute",  inline = "d10", group = g_vl)
+vlC10  = input.color(color.new(#787b86, 55), "", inline = "d10", group = g_vl)
 
 vlStyleIn = input.string("Dotted", "Line style", options = ["Solid", "Dotted", "Dashed"], inline = "vl", group = g_vl)
 vlWidth   = input.int(1, "Width", minval = 1, maxval = 5, inline = "vl", group = g_vl)
-vlKeep    = input.int(25, "Turns Kept Per Cycle", minval = 2, maxval = 200, group = g_vl, tooltip = "How many turns of each level stay on the chart. TradingView allows 500 lines in total and the Devil marks want their share, so this is the number to bring down when you have several levels switched on at once: nine levels at 25 is already 225 lines.")
+vlKeep    = input.int(25, "Turns Kept Per Cycle", minval = 2, maxval = 200, group = g_vl, tooltip = "How many turns of each level stay on the chart. TradingView allows 500 lines in total and the Devil marks want their share, so this is the number to bring down when you have several levels switched on at once: ten levels at 25 is already 250 lines.")
 vlNumOn   = input.bool(true, "Number each line", inline = "vn", group = g_vl)
 vlNumSize = input.string("small", "Size", options = ["tiny", "small", "normal", "large"], inline = "vn", group = g_vl)
 vlNumPos  = input.string("Middle", "Number height", options = ["Top", "Middle", "Bottom"], group = g_vl, tooltip = "Which quarter of its container the block opening on the line is: Q1 to Q4, the same number the row below gives it, in that level's own colour. Pine cannot see where the chart is scrolled to, so the height is read off the last hundred candles - the middle of their range, their high, or their low.")
@@ -777,15 +811,16 @@ vlY  = vlNumPos == "Top" ? vlHi : vlNumPos == "Bottom" ? vlLo : (vlHi + vlLo) / 
 
 // THE COARSEST CHART EACH LEVEL STILL READS ON: its cell has to be at least two
 // bars wide, or every bar would carry a line and the level would say nothing
-vl1 = vlOn1 and tfs <= 2592000      // year      - monthly and below
-vl2 = vlOn2 and tfs <=  604800      // quarter   - weekly and below
-vl3 = vlOn3 and tfs <=   86400      // split     - daily and below
-vl4 = vlOn4 and tfs <=   86400      // week      - daily and below
-vl5 = vlOn5 and tfs <=   43200      // day       - 12 hour and below
-vl6 = vlOn6 and tfs <=   10800      // session   - 3 hour and below
-vl7 = vlOn7 and tfs <=    2700      // 90 min    - 45 min and below
-vl8 = vlOn8 and tfs <=     540      // 22.5 min  - 9 min and below
-vl9 = vlOn9 and tfs <=     120      // 5.625 min - 2 min and below
+vl1  = vlOn1  and tfs <= 2592000     // 4 year    - monthly and below
+vl2  = vlOn2  and tfs <= 2592000     // year      - monthly and below
+vl3  = vlOn3  and tfs <=  604800     // quarter   - weekly and below
+vl4  = vlOn4  and tfs <=   86400     // split     - daily and below
+vl5  = vlOn5  and tfs <=   86400     // week      - daily and below
+vl6  = vlOn6  and tfs <=   43200     // day       - 12 hour and below
+vl7  = vlOn7  and tfs <=   10800     // session   - 3 hour and below
+vl8  = vlOn8  and tfs <=    2700     // 90 min    - 45 min and below
+vl9  = vlOn9  and tfs <=     540     // 22.5 min  - 9 min and below
+vl10 = vlOn10 and tfs <=     120     // 5.625 min - 2 min and below
 
 var line[]  dl1 = array.new<line>()
 var label[] db1 = array.new<label>()
@@ -805,6 +840,8 @@ var line[]  dl8 = array.new<line>()
 var label[] db8 = array.new<label>()
 var line[]  dl9 = array.new<line>()
 var label[] db9 = array.new<label>()
+var line[]  dl10 = array.new<line>()
+var label[] db10 = array.new<label>()
 
 // one line per turn, with its own number riding on it: two points on the one
 // instant, extended both ways, which is a line up the whole pane
@@ -820,15 +857,16 @@ divider(line[] ls, label[] lbs, bool on, bool fresh, int num, color col) =>
 // block's own start, the slow three by the id the row below is keyed on, which
 // is the same thing: both change on the first bar of the new block and nowhere
 // else.
-divider(dl1, db1, vl1, cycId     != cycId[1],     iCyc4, vlC1)
-divider(dl2, db2, vl2, qtrId     != qtrId[1],     iQtr,  vlC2)
-divider(dl3, db3, vl3, splitId   != splitId[1],   iSp,   vlC3)
-divider(dl4, db4, vl4, weekStart != weekStart[1], iWeek, vlC4)
-divider(dl5, db5, vl5, dayStart  != dayStart[1],  iDay,  vlC5)
-divider(dl6, db6, vl6, l6        != l6[1],        iSess, vlC6)
-divider(dl7, db7, vl7, l90       != l90[1],       i90,   vlC7)
-divider(dl8, db8, vl8, l225      != l225[1],      i225,  vlC8)
-divider(dl9, db9, vl9, l562      != l562[1],      i5625, vlC9)
+divider(dl1,  db1,  vl1,  blk4Id    != blk4Id[1],    i16,   vlC1)
+divider(dl2,  db2,  vl2,  cycId     != cycId[1],     iCyc4, vlC2)
+divider(dl3,  db3,  vl3,  qtrId     != qtrId[1],     iQtr,  vlC3)
+divider(dl4,  db4,  vl4,  splitId   != splitId[1],   iSp,   vlC4)
+divider(dl5,  db5,  vl5,  weekStart != weekStart[1], iWeek, vlC5)
+divider(dl6,  db6,  vl6,  dayStart  != dayStart[1],  iDay,  vlC6)
+divider(dl7,  db7,  vl7,  l6        != l6[1],        iSess, vlC7)
+divider(dl8,  db8,  vl8,  l90       != l90[1],       i90,   vlC8)
+divider(dl9,  db9,  vl9,  l225      != l225[1],      i225,  vlC9)
+divider(dl10, db10, vl10, l562      != l562[1],      i5625, vlC10)
 
 
 // ═══════════════════════════════════════════════════════════════════════════════
