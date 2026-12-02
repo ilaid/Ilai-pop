@@ -87,16 +87,16 @@ indicator("Sav FX - Cycles & Devil Marks", shorttitle="Sav FX", overlay=false, m
 //  the same ladder. The sixteen year cycle, the year, the quarter and the
 //  quarter split vary in length and are left out.
 //
-//  Per timeframe: the monthly and weekly charts show the sixteen year cycle, the
-//  four year one and its quarters, the daily chart the current year, its
-//  quarters and their splits, and
+//  Per timeframe: the monthly and the weekly show the sixteen year cycle, the
+//  four year one and the year's quarters; the daily adds the quarter split; and
 //  the week row starts on 12H and below. Lower down a row drops off its own end
-//  as a finer one comes in, so the pane never stacks more than four of them: the
-//  week row ends below 30m, and the daily row holds on down to 5m, where the
-//  chart reads day - session - 90 min - 22.5 min. The 5.625 min row only comes
-//  in below 5m, and the daily row steps aside for it there. A cell a bar or two
-//  wide has no room for a three link chain, so drop "Levels Per Label" on the
-//  fastest charts.
+//  as a finer one comes in, so no intraday chart stacks more than four of the
+//  fast rows: the week row ends below 30m, and the daily row holds on down to
+//  5m, where the chart reads day - session - 90 min - 22.5 min. The 5.625 min
+//  row only comes in below 5m, and the daily row steps aside for it there. A
+//  cell a bar or two wide has no room for a three link chain, so drop "Levels
+//  Per Label" on the fastest charts, and switch off the slow rows you are not
+//  reading - ten of them at once makes for a tall pane.
 //
 //  Levels that carry no quarter number are drawn without colour and without a
 //  number, and they contribute no link to the chain:
