@@ -1,0 +1,13 @@
+{
+  "commandPrefix": "!",
+  "replyIn": "self",
+  "model": "claude-opus-5-5",
+  "effort": "medium",
+  "timeZone": "Asia/Jerusalem",
+  "keepDays": 30,
+  "maxMessagesPerRequest": 1500,
+  "autoSummary": {
+    "dailyAt": "",
+    "everyMessages": 0
+  }
+}
