@@ -7,7 +7,7 @@ import fs from "node:fs";
 import qrcode from "qrcode-terminal";
 import wweb from "whatsapp-web.js";
 import * as store from "./store.js";
-import { askAboutMessages } from "./ai.js";
+import { askAboutMessages, explainError } from "./ai.js";
 
 const { Client, LocalAuth } = wweb;
 
@@ -480,8 +480,8 @@ async function runSummary(group, range, opts, chatId, isGroup) {
     });
     await reply(`*${title} ${group.name}* (${range.label}, ${msgs.length} הודעות)\n\n${answer}`, chatId, isGroup);
   } catch (err) {
-    console.error("שגיאה בסיכום:", err);
-    await reply(`משהו השתבש בסיכום: ${err.message}`, chatId, isGroup);
+    console.error("שגיאה בסיכום:", err, err.cause);
+    await reply(`משהו השתבש בסיכום: ${explainError(err)}`, chatId, isGroup);
   } finally {
     busy.delete(group.id);
   }
@@ -496,8 +496,8 @@ async function cmdAsk(question, { isGroup, chatId }) {
     const answer = await askAboutMessages({ groupName: group.name, messages: msgs, instruction: question, config });
     await reply(`*${group.name}*\n\n${answer}`, chatId, isGroup);
   } catch (err) {
-    console.error("שגיאה בשאלה:", err);
-    await reply(`משהו השתבש: ${err.message}`, chatId, isGroup);
+    console.error("שגיאה בשאלה:", err, err.cause);
+    await reply(`משהו השתבש: ${explainError(err)}`, chatId, isGroup);
   }
 }
 

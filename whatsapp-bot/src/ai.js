@@ -1,7 +1,26 @@
 // Talks to Claude: turns a list of group messages + an instruction into an answer.
 import Anthropic from "@anthropic-ai/sdk";
 
-const client = new Anthropic(); // reads ANTHROPIC_API_KEY from the environment
+// Clean the key: a stray space, line break or quote pasted into .env breaks the request.
+const apiKey = (process.env.ANTHROPIC_API_KEY || "").replace(/[\s"'`]/g, "");
+const client = new Anthropic({ apiKey });
+
+/** A readable reason for a failed request (shown to the user in WhatsApp). */
+export function explainError(err) {
+  if (err instanceof Anthropic.AuthenticationError) {
+    return "מפתח ה-API לא תקין. צור מפתח חדש ועדכן את הקובץ .env";
+  }
+  if (err instanceof Anthropic.PermissionDeniedError) return "אין הרשאה למפתח הזה.";
+  if (err instanceof Anthropic.RateLimitError) return "יותר מדי בקשות, נסה שוב בעוד דקה.";
+  if (err instanceof Anthropic.BadRequestError && /credit/i.test(err.message)) {
+    return "נגמר הקרדיט בחשבון ה-API.";
+  }
+  if (err instanceof Anthropic.APIConnectionError) {
+    const cause = err.cause?.cause?.message || err.cause?.message || "";
+    return `אין חיבור לשרת של Claude.${cause ? ` (${cause})` : ""} בדוק אינטרנט / VPN.`;
+  }
+  return err.message;
+}
 
 const SYSTEM_PROMPT = `אתה עוזר שיושב בקבוצות וואטסאפ של המשתמש וקורא את ההודעות.
 המשתמש ייתן לך תמליל של הודעות מקבוצה והוראה (לרוב: לסכם, או לענות על שאלה לגבי מה שנכתב).
