@@ -121,6 +121,12 @@ comes in, so no chart stacks more than four rows.
   ("four months"), and every slow row vanished on the 4 month chart and nowhere
   else. Any new top-end gate goes through `tfUpTo(secs, months)`; `months = 0`
   means the level is off on monthly.
+- **Each monthly chart keeps only the rows whose cell is several candles wide.**
+  The owner's rule: on a 4 month chart there is to be nothing but the 16 Year
+  row. So the ceilings are 16 Year up to 12M (4 candles to the cell on a yearly
+  bar), Quadrennial up to 3M (4 candles, against 3 on a 4M), Yearly up to 1M
+  (its cell is 13 weeks, a candle or less past that) — in `en1`/`en2`/`en3` and
+  matched by the dividers `vl1`/`vl2`/`vl3`.
 - Friday, a dead week and the weekend carry no number: colourless cell, and a
   mark holds the link's place in the chain so every row reads the same levels
   in the same order whatever the day.

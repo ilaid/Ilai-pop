@@ -87,11 +87,14 @@ indicator("Sav FX - Cycles & Devil Marks", shorttitle="Sav FX", overlay=false, m
 //  the same ladder. The sixteen year cycle, the year, the quarter and the
 //  quarter split vary in length and are left out.
 //
-//  Per timeframe: every monthly chart up to a yearly bar, and the weekly, show
-//  the sixteen year cycle, the four year one and the year's quarters - though
-//  past a 1 month bar the year's quarters are narrower than a candle, so switch
-//  that row off there if it reads as a jumble. The daily adds the quarter
-//  split, and
+//  Per timeframe, A ROW IS ONLY DRAWN WHERE ITS OWN CELL IS SEVERAL CANDLES
+//  WIDE, so the slow end of the ladder thins out as the chart coarsens rather
+//  than printing cells narrower than a bar. The weekly chart and the 1 month
+//  show all three slow rows. A 2 month and a 3 month drop the year's quarters,
+//  whose cell is thirteen weeks and so a candle or less. From the 4 month up -
+//  4M, 6M, 12M - only the sixteen year cycle is left, twelve candles to the
+//  cell on 4M and four on the yearly bar, which is the chart for reading that
+//  cycle and nothing else. The daily adds the quarter split, and
 //  the week row starts on 12H and below. Lower down a row drops off its own end
 //  as a finer one comes in, so no intraday chart stacks more than four of the
 //  fast rows: the week row ends below 30m, and the daily row holds on down to
@@ -207,9 +210,15 @@ tfMon = timeframe.ismonthly ? timeframe.multiplier : 0
 tfUpTo(int secs, int months) =>
     tfMon > 0 ? tfMon <= months : tfs <= secs
 
-en1  = show16Y   and tfs >= 21600 and tfUpTo(10368000, 12)   // cell = 4 years
-en2  = showCyc4   and tfs >= 21600 and tfUpTo(10368000, 12)   // cell = 1 year
-en3  = showQtYear and tfs >= 21600 and tfUpTo(10368000, 12)   // cell = 1 quarter
+// AND THE CEILING IS THE POINT WHERE THE CELL STOPS BEING A FEW CANDLES WIDE.
+// The sixteen year cell is 48 months, so it is still twelve candles on a 4
+// month chart and four on a yearly bar; the four year cell is 12 months, which
+// is four candles on a 3 month and only three on a 4 month; the year's quarter
+// is thirteen weeks, a candle or less past the 1 month. So the coarse charts
+// are left holding the sixteen year row alone, which is what they are for.
+en1  = show16Y    and tfs >= 21600 and tfUpTo(10368000, 12)   // cell = 4 years,   up to a yearly bar
+en2  = showCyc4   and tfs >= 21600 and tfUpTo(10368000,  3)   // cell = 1 year,    up to a 3 month bar
+en3  = showQtYear and tfs >= 21600 and tfUpTo(10368000,  1)   // cell = 1 quarter, up to a 1 month bar
 en4  = showSplit  and isDay1                             // cell = a quarter of a quarter
 en5  = showWeekly and tfs >= 1800  and tfs <= 43200      // cell = 1 week, off on 1D and up
 en6  = showDaily  and tfs >= 300   and tfs <= 43200      // cell = 1 trading day, down to 5m
@@ -827,7 +836,7 @@ vlY  = vlNumPos == "Top" ? vlHi : vlNumPos == "Bottom" ? vlLo : (vlHi + vlLo) / 
 // THE COARSEST CHART EACH LEVEL STILL READS ON: its cell has to be at least two
 // bars wide, or every bar would carry a line and the level would say nothing
 vl1  = vlOn1  and tfUpTo(2592000, 12)   // 4 year    - up to a yearly bar
-vl2  = vlOn2  and tfUpTo(2592000, 12)   // year      - up to a yearly bar
+vl2  = vlOn2  and tfUpTo(2592000,  3)   // year      - up to a 3 month bar
 vl3  = vlOn3  and tfUpTo( 604800,  1)   // quarter   - weekly, or a 1 month bar
 vl4  = vlOn4  and tfUpTo(  86400,  0)   // split     - daily and below
 vl5  = vlOn5  and tfUpTo(  86400,  0)   // week      - daily and below
