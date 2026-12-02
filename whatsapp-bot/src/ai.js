@@ -3,7 +3,13 @@ import Anthropic from "@anthropic-ai/sdk";
 
 // Clean the key: a stray space, line break or quote pasted into .env breaks the request.
 const apiKey = (process.env.ANTHROPIC_API_KEY || "").replace(/[\s"'`]/g, "");
-const client = new Anthropic({ apiKey });
+// baseURL / authToken are set explicitly so leftovers in the shell (for example
+// ANTHROPIC_BASE_URL pointing at a local Ollama server) cannot redirect the bot.
+const client = new Anthropic({
+  apiKey,
+  authToken: null,
+  baseURL: process.env.BOT_ANTHROPIC_BASE_URL || "https://api.anthropic.com",
+});
 
 /** A readable reason for a failed request (shown to the user in WhatsApp). */
 export function explainError(err) {
