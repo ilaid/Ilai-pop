@@ -39,7 +39,10 @@ cd ~
 git clone -b claude/blissful-cannon-ng7jc8 https://github.com/ilaid/Ilai-pop.git
 cd Ilai-pop/whatsapp-bot
 npm install
+npx puppeteer browsers install chrome
 ```
+השורה האחרונה מורידה את הדפדפן שהבוט משתמש בו בשביל וואטסאפ. גרסאות חדשות של npm לא מורידות אותו לבד.
+אזהרות על "vulnerabilities" או "deprecated" אפשר להתעלם מהן. **לא** להריץ `npm audit fix --force`.
 
 ### 3. מפתח API של Claude
 1. נכנסים ל-https://console.anthropic.com, נרשמים, מוסיפים אמצעי תשלום ויוצרים API Key.
