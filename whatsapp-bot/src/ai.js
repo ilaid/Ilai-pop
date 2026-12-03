@@ -110,3 +110,22 @@ export async function askAboutMessages({ groupName, messages, instruction, confi
   }
   return text || "לא התקבלה תשובה.";
 }
+
+/**
+ * Ask Claude for JSON that matches a zod schema (structured outputs).
+ * Used by the price bot to read shopping lists and pick products.
+ */
+export async function askStructured({ system, user, schema, config, maxTokens = 16000 }) {
+  const { zodOutputFormat } = await import("@anthropic-ai/sdk/helpers/zod");
+  const response = await client.messages.parse({
+    model: config.model,
+    max_tokens: maxTokens,
+    output_config: { effort: config.effort, format: zodOutputFormat(schema) },
+    system,
+    messages: [{ role: "user", content: user }],
+  });
+  if (response.stop_reason === "refusal") throw new Error("Claude סירב לבקשה");
+  if (response.stop_reason === "max_tokens") throw new Error("התשובה של Claude נחתכה (ארוכה מדי)");
+  if (!response.parsed_output) throw new Error("Claude החזיר תשובה לא תקינה");
+  return response.parsed_output;
+}

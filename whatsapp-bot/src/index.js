@@ -8,6 +8,7 @@ import qrcode from "qrcode-terminal";
 import wweb from "whatsapp-web.js";
 import * as store from "./store.js";
 import { askAboutMessages, explainError } from "./ai.js";
+import { createShopping } from "./shopping.js";
 
 const { Client, LocalAuth } = wweb;
 
@@ -37,6 +38,17 @@ const client = new Client({
 let myId = null; // e.g. "972501234567@c.us"
 const myIds = new Set(); // all ids that mean "me": phone id and the newer LID
 const busy = new Set(); // group ids currently being summarized
+
+// The price bot (shopping.js): setup questionnaire + basket price comparison.
+const shopping = createShopping({
+  config,
+  prefix: P,
+  sendToMe,
+  async addGroup(name) {
+    await cmdAdd(name, { isGroup: false, chatId: myId });
+    return store.watchedGroups().find((g) => g.name === name) || store.watchedGroups().find((g) => g.name.includes(name)) || null;
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Connection
@@ -75,6 +87,7 @@ client.on("ready", async () => {
         : `עוד אין קבוצות במעקב. כתוב כאן ${P}הוסף <שם הקבוצה>`) +
       `\nלרשימת פקודות: ${P}עזרה`
   );
+  if (shopping.needsOnboarding()) await shopping.startWizard();
 });
 
 // ---------------------------------------------------------------------------
@@ -97,6 +110,11 @@ client.on("message_create", async (msg) => {
         await handleCommand(body.slice(P.length).trim(), { isGroup, chatId, msg });
         return; // commands are not stored as group content
       }
+    }
+
+    // 1b) answers to the setup questionnaire: plain text in my own chat
+    if (msg.fromMe && !isGroup && body && shopping.isWizardActive()) {
+      if (myIds.has(chatId) || (await isChatWithMyself(msg))) return shopping.wizardAnswer(body);
     }
 
     // 2) store messages of watched groups
@@ -203,12 +221,16 @@ ${P}משימות - המשימות הקבועות (למשל רשימת קניות
 ${P}משימה <שם> - להריץ משימה קבועה עכשיו
 
 ${P}שאל <שאלה> - שאלה על מה שנכתב, למשל: ${P}שאל מה החליטו לגבי שישי?
-${P}<כל הוראה אחרת> - למשל: ${P}תכין רשימה של כל מי שאמר שהוא מגיע`;
+${P}<כל הוראה אחרת> - למשל: ${P}תכין רשימה של כל מי שאמר שהוא מגיע
+
+${shopping.HELP}`;
 
 async function handleCommand(text, { isGroup, chatId, msg }) {
   const [rawCmd, ...rest] = text.split(/\s+/);
   const cmd = (rawCmd || "").toLowerCase();
   const arg = rest.join(" ").trim();
+
+  if (await shopping.handle(cmd, arg)) return;
 
   switch (cmd) {
     case "עזרה":
@@ -479,6 +501,7 @@ async function runSummary(group, range, opts, chatId, isGroup) {
       if (s.groups[group.id]) s.groups[group.id].lastSummaryAt = Date.now();
     });
     await reply(`*${title} ${group.name}* (${range.label}, ${msgs.length} הודעות)\n\n${answer}`, chatId, isGroup);
+    return answer;
   } catch (err) {
     console.error("שגיאה בסיכום:", err, err.cause);
     await reply(`משהו השתבש בסיכום: ${explainError(err)}`, chatId, isGroup);
@@ -563,7 +586,11 @@ function localWeekday() {
 }
 
 function scheduledTasks() {
-  return (config.scheduled || []).filter((t) => t.enabled !== false);
+  // the task from the setup questionnaire replaces a config.json task with the same name
+  const own = shopping.profileTask();
+  const tasks = (config.scheduled || []).filter((t) => !own || t.name !== own.name);
+  if (own) tasks.push(own);
+  return tasks.filter((t) => t.enabled !== false || t === own); // a task without a schedule can still run by hand
 }
 
 function taskIsDueToday(task) {
@@ -589,14 +616,15 @@ async function runTask(task) {
       label: "מאז הפעם הקודמת",
     };
   }
-  await runSummary(g, range, { instruction: task.instruction, title: task.name }, myId, false);
+  const list = await runSummary(g, range, { instruction: task.instruction, title: task.name }, myId, false);
+  if (task.compare && typeof list === "string") await shopping.compareList(list);
 }
 
 setInterval(async () => {
   if (!myId) return;
   const { date, time } = localDateAndTime();
   for (const task of scheduledTasks()) {
-    if (!task.time || time < task.time || !taskIsDueToday(task)) continue;
+    if (task.enabled === false || !task.time || time < task.time || !taskIsDueToday(task)) continue;
     const last = store.getState().taskLastRun?.[task.name];
     if (last === date) continue;
     store.updateState((s) => {
