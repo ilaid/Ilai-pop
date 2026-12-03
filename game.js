@@ -14,6 +14,7 @@ const LIVES       = 2;             // two lives (+1 per extra life bought, for o
 const SWIMS       = [38, 82];      // run-seconds when the starting blocks reach you
 const POOL_LEN    = 20;            // metres to swim
 const SWIM_TIME   = 7;             // seconds to reach the end (success = bonus life)
+const BLOCK_TIMES = [22, 57, 91];  // when she runs into the corridor shouting "עומרייייי"
 const BOSS_TIME   = 20;            // last seconds: Ilan shows up throwing flip-flops
 const MISSIONS = {
   m_fire40:{t:"לאסוף 40 🔥 בריצה אחת", ok:s=>s.fire>=40},
@@ -147,6 +148,7 @@ root.innerHTML = `
       <div>🫧🧲💰 <b>בונוסים על המסלול:</b> מגן לפגיעה אחת, מגנט ל-8 שניות, דאבל אש ל-10 שניות</div>
       <div>⚡ <b>קומבו:</b> כל התחמקות מעלה את הקומבו – x2 ו-x3 על האש. נפגעת? מתאפס</div>
       <div>🧼 <b>סבון מהרודפת:</b> רואים עיגול אדום במסלול שלך? לזוז או לקפוץ!</div>
+      <div>🙋‍♀️ <b>"עומרייייי!"</b> מישהי רצה באמצע המסדרון ונכנסת למסלול שלך כדי לחסום – לעקוף אותה מהצד ברגע האחרון!</div>
       <div>🩴 <b>זריקת כפכף של אילן!</b> לזוז מסלול או להתכופף 👇</div>
       <div>🔥 תאסוף אש בדרך = נקודות + כסף לחנות 🛒</div>
     </div>
@@ -212,7 +214,7 @@ const pick = a => a[Math.floor(Math.random()*a.length)];
    ====================================================================== */
 let renderer = null, scene, camera, W = 0, H = 0, glOK = true;
 const G = {}, M = {};   // shared geometries / materials
-let floorTex, wallTex, frames = [], player, chaser, saunaWall, pool, ilan, bubble, dust;
+let floorTex, wallTex, frames = [], player, chaser, saunaWall, pool, ilan, bubble, dust, blocker;
 
 function canvasTex(w, h, draw, repeatX, repeatY){
   const c = document.createElement("canvas"); c.width = w; c.height = h;
@@ -288,6 +290,7 @@ function init3D(){
   applyLook(ilan, {hat:"hat_crown", avatar:{skin:"s2", hair:"short", hairc:"black", suit:"red"}});
   const it = textSprite("👑 אילן", "#ffd21f", "#000000", 0.4); it.position.set(0, 2.5, 0); ilan.root.add(it);
   ilan.root.visible = false; scene.add(ilan.root);
+  blocker = makeBlocker(); blocker.root.visible = false; scene.add(blocker.root);
   // bubble shield around the player
   bubble = new THREE.Mesh(G.sph, new THREE.MeshPhongMaterial({color:0x9fe3ff, transparent:true, opacity:0.28, shininess:120, depthWrite:false}));
   bubble.scale.set(0.75, 1.0, 0.75); bubble.position.y = 0.8; bubble.visible = false; player.root.add(bubble);
@@ -416,6 +419,32 @@ function buildPool(){
   pool.visible = false; scene.add(pool);
 }
 
+/* ---------- The "עומרייייי" girl: long wet blond hair, big black jacket, white turtleneck, grey jeans, barefoot ---------- */
+function makeBlocker(){
+  const H = makeHuman(false);
+  H.mats.skin.color.setHex(0xf6d2b4);
+  H.mats.suit.color.setHex(0x151515);
+  const jacket = lam(0x141414), jeans = lam(0x4a4f57);
+  for(const leg of H.legs){ leg.children[0].material = jeans; leg.children[0].scale.set(0.1, 0.8, 0.1); leg.children[1].material = H.mats.skin; leg.children[1].scale.set(0.11, 0.05, 0.24); }
+  for(const arm of H.arms){ arm.children[0].material = jacket; arm.children[0].scale.set(0.09, 0.6, 0.09); }
+  const torso = H.body.children.find(c=>c.isMesh && Math.abs(c.position.y - 1.25) < 0.01);
+  if(torso){ torso.material = jacket; torso.scale.set(0.3, 0.62, 0.23); }
+  H.body.add(part(G.cyl, jacket, 0.31, 0.32, 0.25, 0, 0.92, 0));          // oversized jacket hem
+  H.body.add(part(G.cyl, lam(0xf2f2f0), 0.1, 0.16, 0.1, 0, 1.6, 0));     // white turtleneck
+  H.body.add(part(G.box, lam(0xffffff), 0.06, 0.06, 0.01, 0.13, 1.42, -0.235)); // little logo
+  H.mats.hair = new THREE.MeshPhongMaterial({color:0xd4b25e, shininess:70, specular:0x886633}); // wet hair shine
+  setHair(H, "long", 0xd4b25e);
+  const m = H.mats.hair;
+  H.hairG.add(part(G.box, m, 0.42, 0.85, 0.1, 0, -0.38, 0.13));
+  for(const sx of [-1,1]) H.hairG.add(part(G.box, m, 0.08, 0.6, 0.14, sx*0.19, -0.28, -0.03));
+  // face (front = -z)
+  for(const sx of [-1,1]) H.head.add(part(G.sph, lam(0x2b2b2b), 0.025, 0.03, 0.02, sx*0.07, 0.03, -0.19));
+  H.mouth = part(G.sph, lam(0x8b2b2b), 0.05, 0.03, 0.02, 0, -0.08, -0.19); H.head.add(H.mouth);
+  H.shout = textSprite("עומרייייי!", "#ffffff", "#c8161d", 0.7); H.shout.position.set(0, 2.85, 0); H.root.add(H.shout);
+  H.root.scale.setScalar(0.8);
+  return H;
+}
+
 /* ---------- Characters ---------- */
 const SKIN  = {s1:0xf6d2b4, s2:0xe9b38a, s3:0xc98e62, s4:0x8d5a3a, s5:0x5a3825};
 const HAIRC = {black:0x1e1a17, brown:0x5a3519, blond:0xe6c25c, red:0xc4501f, pink:0xff6fb1, blue:0x2a6be0};
@@ -538,7 +567,7 @@ function newState(){
     chaserDist:2.4, chaserX:0.6, chaserSlip:0, soapUntil:0, nextSoap:0, pendingSoap:[],
     swim:null, blocksSpawned:SWIMS.map(()=>false), doorZ:null, rt:0,
     shieldUntil:0, magnetUntil:0, doubleUntil:0, nextPU:rnd(10,14), combo:0, lastHitT:0, boss:null,
-    stats:{fire:0, swimOK:0, soapDodged:0, bestClean:0, flipDodged:0, pu:0, won:false, maxCombo:0, runTime:0}, missionsHit:{} };
+    stats:{fire:0, swimOK:0, soapDodged:0, bestClean:0, flipDodged:0, pu:0, won:false, maxCombo:0, runTime:0}, missionsHit:{}, blocker:null, nextBlock:0 };
 }
 function flash(m, d){
   const el = $(".g-msg"); el.textContent = m; el.classList.add("on");
@@ -708,7 +737,7 @@ function hit(kind){
   S.hits++; S.inv = S.t + 1.5; S.shake = 0.35; S.slipUntil = S.t + 0.6;
   S.combo = 0; S.lastHitT = S.t; sfx("hit");
   if(navigator.vibrate) try{ navigator.vibrate(140); }catch(e){}
-  const msg = {tarp:"נתקעת בברזנט! צריך להחליק 👇", sign:"נכנסת בשלט! 🚧", flip:"חטפת כפכף מאילן! 🩴", soap:"החלקת על הסבון! 🧼", drown:"המציל הוציא אותך מהמים! 🛟"}[kind] || "החלקת! 💦";
+  const msg = {blocker:"היא חסמה אותך! עומרייייי 😵", tarp:"נתקעת בברזנט! צריך להחליק 👇", sign:"נכנסת בשלט! 🚧", flip:"חטפת כפכף מאילן! 🩴", soap:"החלקת על הסבון! 🧼", drown:"המציל הוציא אותך מהמים! 🛟"}[kind] || "החלקת! 💦";
   flash(msg, 1.1);
   if(S.hits >= S.lives){ end(false); return; }
   // she catches up and starts firing soap bars
@@ -784,12 +813,35 @@ function update(dt){
   }
   if(S.t < DURATION - 4 && !inSwimWindow()){
     S.spawn -= dt;
+    if(S.spawn <= 0 && S.blocker){ const l = pick([-1,0,1]); for(let i=0;i<4;i++) addObj("fire", l, SPAWN_Z - i*1.6); S.spawn = 1.2; }
     if(S.spawn <= 0){ spawnPattern(); S.spawn = Math.max(0.42, 0.95 - S.t*0.0045) + Math.random()*0.25; }
     // power-ups on the track (rare, so they stay special)
     if(S.t >= S.nextPU){
       S.nextPU = S.t + rnd(13, 18);
       addObj("pu", pick([-1,0,1]), SPAWN_Z - 4, {type: pick(["shield","magnet","double"])});
     }
+  }
+  // "עומרייייי" – she runs in the middle of the corridor and moves into your lane
+  if(!S.blocker && S.nextBlock < BLOCK_TIMES.length && S.t >= BLOCK_TIMES[S.nextBlock] && !inSwimWindow() && !S.boss){
+    S.nextBlock++;
+    const l = pick([-1,0,1]);
+    S.blocker = {z:-58, x:l*LANE, lane:l, decide:S.t + 0.6, shoutT:0, said:false};
+    flash("🙋‍♀️ עומרייייי!", 1.4); shout(true);
+  }
+  if(S.blocker){
+    const b = S.blocker, pz = b.z;
+    b.z += 12*dt;                                   // she runs too, just slower than you
+    if(b.z < -7 && S.t >= b.decide){
+      b.lane = Math.random() < 0.75 ? S.lane : Math.max(-1, Math.min(1, S.lane + pick([-1,1])));
+      b.decide = S.t + rnd(0.45, 0.7);
+    }
+    b.x += (b.lane*LANE - b.x) * Math.min(1, dt*6);
+    b.shoutT -= dt; if(b.shoutT <= 0){ b.shoutT = 1.5; shout(false); }
+    if(pz < 0 && b.z >= 0){
+      if(Math.round(b.x/LANE) === Math.round(S.xv/LANE) && S.jy < 1.2) hit("blocker");
+      else { dodge(); flash("😎 עקפת אותה!", 0.9); }
+    }
+    if(b.z > 7) S.blocker = null;
   }
   // Ilan mini-boss in the last seconds
   if(S.t >= DURATION - BOSS_TIME && !S.boss && S.doorZ === null){
@@ -936,14 +988,24 @@ function render3D(dt){
   if(bubble.visible) bubble.material.opacity = 0.22 + Math.sin(t*8)*0.06;
   const sliding = !!(S && !swimming && S.t < S.slideUntil);
   dust.visible = sliding; if(sliding){ dust.position.set(px + rnd(-0.1,0.1), 0.25, 0.7); dust.material.opacity = 0.7 + Math.random()*0.3; }
+  blocker.root.visible = !!(S && S.blocker && !swimming);
+  if(blocker.root.visible){
+    const b = S.blocker;
+    blocker.root.position.set(b.x, 0, b.z); blocker.root.rotation.y = Math.PI;   // facing you
+    animHuman(blocker, t, 12, {});
+    blocker.arms[0].rotation.z = -1.1 + Math.sin(t*10)*0.15; blocker.arms[1].rotation.z = 1.1 - Math.sin(t*10)*0.15;   // arms out to block
+    const p = 1 + Math.max(0, b.shoutT - 1.0)*0.8;
+    blocker.shout.scale.set(2.8*p, 0.7*p, 1);
+    blocker.mouth.scale.set(0.05, b.shoutT > 0.9 ? 0.07 : 0.03, 0.02);
+  }
   ilan.root.visible = !!(S && S.boss && !swimming);
   if(ilan.root.visible){
     if(S.doorZ === null){
-      ilan.root.position.set(S.boss.x, 0, -25); ilan.root.rotation.y = 0;
+      ilan.root.position.set(S.boss.x, 0, -25); ilan.root.rotation.y = Math.PI;
       animHuman(ilan, t, moving ? 12 : 3, {});
       if(S.boss.throwAnim > 0) ilan.arms[1].rotation.x = -2.8;
     } else {
-      ilan.root.position.set(1.3, 0, S.doorZ + 1.2); ilan.root.rotation.y = 0;
+      ilan.root.position.set(1.3, 0, S.doorZ + 1.2); ilan.root.rotation.y = Math.PI;
       animHuman(ilan, t, 3, {armsUp:true});
     }
   }
@@ -1011,6 +1073,7 @@ function resetWorld(){
   if(pool) pool.visible = false;
   if(saunaWall) saunaWall.visible = false;
   if(ilan) ilan.root.visible = false;
+  if(blocker) blocker.root.visible = false;
   $(".g-swim").classList.remove("on"); $(".g-msg").classList.remove("on");
 }
 function play(){
@@ -1096,6 +1159,7 @@ function sfx(k){
     case "power":  [660, 880, 1100, 1320].forEach((f,i)=>tone(f, 0.12, "triangle", 0.12, null, i*0.06)); break;
     case "combo":  tone(700, 0.1, "square", 0.08, 1400); break;
     case "mission":[523, 659, 784, 1046].forEach((f,i)=>tone(f, 0.18, "triangle", 0.12, null, i*0.09)); break;
+    case "shout":  tone(520, 0.14, "square", 0.09, 680); tone(700, 0.55, "sawtooth", 0.07, 980, 0.14); break;
     case "boss":   [196, 185, 175].forEach((f,i)=>tone(f, 0.25, "sawtooth", 0.1, null, i*0.22)); break;
     case "win":    [523, 659, 784, 1046, 1318].forEach((f,i)=>tone(f, 0.22, "triangle", 0.14, null, i*0.1)); break;
     case "lose":   [392, 330, 262, 196].forEach((f,i)=>tone(f, 0.3, "triangle", 0.14, null, i*0.15)); break;
@@ -1103,6 +1167,12 @@ function sfx(k){
 }
 const MELODY = [659,0,784,659, 587,0,523,587, 659,659,784,880, 784,0,659,0, 523,0,587,659, 587,0,523,494, 523,523,587,659, 523,0,0,0];
 const BASS   = [131,131,196,196, 147,147,220,220, 165,165,247,247, 131,131,196,196];
+function shout(speak){
+  sfx("shout");
+  if(speak && !muted && window.speechSynthesis){
+    try{ const u = new SpeechSynthesisUtterance("עומרייייי!"); u.lang = "he-IL"; u.pitch = 1.7; u.rate = 0.85; speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){}
+  }
+}
 function musicStart(){
   musicStop();
   if(!AC) return;
