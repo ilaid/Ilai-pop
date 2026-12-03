@@ -262,30 +262,112 @@ const cerberus = {
 // ---------------------------------------------------------------------------
 
 const LAIB = "https://laibcatalog.co.il";
-let laibCache = null; // { at, links }
+const laibCache = new Map(); // "chain|branch|kind" -> { at, links }
 
-/** All file links on the laibcatalog page(s), as absolute URLs. */
-export async function laibLinks(chainId) {
-  if (!laibCache || Date.now() - laibCache.at > 20 * 60 * 1000) laibCache = { at: Date.now(), pages: new Map() };
-  const key = chainId || "";
-  if (laibCache.pages.has(key)) return laibCache.pages.get(key);
-  const urls = [`${LAIB}/NBCompetitionRegulations.aspx${chainId ? `?code=${chainId}` : ""}`, `${LAIB}/`];
-  const links = new Set();
-  for (const url of urls) {
-    try {
-      const html = await (await httpFetch(url, {}, { timeoutMs: 20000, retries: 1 })).text();
-      for (const m of html.matchAll(/(?:href|value)=["']([^"']+\.(?:xml|gz|zip)[^"']*)["']/gi)) {
-        const raw = m[1].replace(/&amp;/g, "&").replace(/\\/g, "/");
-        links.add(new URL(raw, `${LAIB}/`).href);
-      }
-    } catch (err) {
-      if (url === urls[urls.length - 1] && !links.size) throw err;
-    }
-    if (links.size) break;
+function attr(tag, name) {
+  const m = tag.match(new RegExp(`\\b${name}\\s*=\\s*["']([^"']*)["']`, "i"));
+  return m ? m[1].replace(/&amp;/g, "&").replace(/&quot;/g, '"') : null;
+}
+
+/** The fields of an ASP.NET form: hidden inputs, text inputs, selects (with their options). */
+export function readAspForm(html) {
+  const fields = new Map();
+  const selects = [];
+  const buttons = [];
+  for (const m of html.matchAll(/<input\b[^>]*>/gi)) {
+    const name = attr(m[0], "name");
+    if (!name) continue;
+    const type = (attr(m[0], "type") || "text").toLowerCase();
+    if (type === "submit" || type === "image" || type === "button") buttons.push({ name, type, value: attr(m[0], "value") || "" });
+    else if (type === "checkbox" || type === "radio") {
+      if (/\bchecked\b/i.test(m[0])) fields.set(name, attr(m[0], "value") || "on");
+    } else fields.set(name, attr(m[0], "value") || "");
   }
-  const list = [...links];
-  laibCache.pages.set(key, list);
-  return list;
+  for (const m of html.matchAll(/<select\b([^>]*)>([\s\S]*?)<\/select>/gi)) {
+    const name = attr(m[1], "name");
+    if (!name) continue;
+    const options = [...m[2].matchAll(/<option\b([^>]*)>([^<]*)/gi)].map((o) => ({
+      value: attr(o[1], "value") ?? o[2].trim(),
+      text: o[2].trim(),
+      selected: /\bselected\b/i.test(o[1]),
+    }));
+    selects.push({ name, options });
+    fields.set(name, (options.find((o) => o.selected) || options[0] || { value: "" }).value);
+  }
+  return { fields, selects, buttons };
+}
+
+function fileLinks(html) {
+  const links = new Set();
+  for (const m of html.matchAll(/["']([^"'<>]+?\.(?:xml|gz|zip)(?:\?[^"'<>]*)?)["']/gi)) {
+    const raw = m[1].replace(/&amp;/g, "&").replace(/\\/g, "/");
+    try {
+      links.add(new URL(raw, `${LAIB}/`).href);
+    } catch {
+      // not a url
+    }
+  }
+  return [...links];
+}
+
+const KIND_TEXT = { Stores: /סניפ|store/i, PriceFull: /מחיר.*מלא|pricefull|price\s*full/i, PromoFull: /מבצע.*מלא|promofull|promo\s*full/i };
+
+/**
+ * File links for a chain on laibcatalog.co.il. The site is an ASP.NET form:
+ * choose the chain (and branch / file type when possible) and submit.
+ * @param {string} chainId
+ * @param {{ branch?: string, kind?: "Stores"|"PriceFull"|"PromoFull" }} opts
+ */
+export async function laibLinks(chainId, { branch, kind } = {}) {
+  const cacheKey = `${chainId}|${branch || ""}|${kind || ""}`;
+  const hit = laibCache.get(cacheKey);
+  if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.links;
+
+  const net = { timeoutMs: 30000, retries: 1 };
+  const jar = new CookieJar();
+  const first = await httpFetch(`${LAIB}/`, {}, net);
+  jar.store(first);
+  const html = await first.text();
+  if (!chainId) return fileLinks(html);
+
+  const form = readAspForm(html);
+  const body = new Map(form.fields);
+  for (const sel of form.selects) {
+    const n = sel.name.toLowerCase();
+    if (/\$chain$/.test(n)) body.set(sel.name, chainId);
+    else if (/subchain$/.test(n)) body.set(sel.name, "-1");
+    else if (/branch$/.test(n)) {
+      const want = branch && sel.options.find((o) => o.value.startsWith(chainId) && parseInt(o.value.slice(-3), 10) === parseInt(branch, 10));
+      body.set(sel.name, want ? want.value : "-1");
+    } else if (kind && sel.options.some((o) => KIND_TEXT[kind].test(o.text) || KIND_TEXT[kind].test(o.value))) {
+      body.set(sel.name, sel.options.find((o) => KIND_TEXT[kind].test(o.text) || KIND_TEXT[kind].test(o.value)).value);
+    }
+  }
+  // the search button of the main form (not the product search in the header)
+  const btn =
+    form.buttons.find((b) => /MainContent/i.test(b.name) && /search|btn|חפש/i.test(b.name + b.value)) ||
+    form.buttons.find((b) => /MainContent/i.test(b.name));
+  if (btn) {
+    if (btn.type === "image") {
+      body.set(`${btn.name}.x`, "10");
+      body.set(`${btn.name}.y`, "10");
+    } else body.set(btn.name, btn.value);
+  }
+  body.set("__EVENTTARGET", btn ? "" : [...body.keys()].find((k) => /\$chain$/i.test(k)) || "");
+  body.set("__EVENTARGUMENT", "");
+
+  const res = await httpFetch(
+    `${LAIB}/`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Cookie: jar.header(), Referer: `${LAIB}/` },
+      body: new URLSearchParams([...body]),
+    },
+    net
+  );
+  const links = fileLinks(await res.text());
+  laibCache.set(cacheKey, { at: Date.now(), links });
+  return links;
 }
 
 /** "PriceFull7290661400001-001-005-20261203-0900.xml.gz" -> { chainId, store, stamp } */
@@ -309,18 +391,17 @@ function newest(links, chain, kind, storeId) {
 
 const laib = {
   async stores(chain) {
-    const links = await laibLinks(chain.chainId);
-    const url = newest(links, chain, "Stores");
+    const url = newest(await laibLinks(chain.chainId, { kind: "Stores" }), chain, "Stores");
     if (!url) throw new Error(`לא נמצא קובץ סניפים (${chain.name})`);
     return parseStores(decodeFile(await fetchBuffer(url)), chain);
   },
   async priceFull(chain, storeId) {
-    const url = newest(await laibLinks(chain.chainId), chain, "PriceFull", storeId);
+    const url = newest(await laibLinks(chain.chainId, { branch: storeId, kind: "PriceFull" }), chain, "PriceFull", storeId);
     if (!url) throw new Error(`אין קובץ מחירים לסניף ${storeId} (${chain.name})`);
     return parseItems(decodeFile(await fetchBuffer(url)));
   },
   async promoFull(chain, storeId) {
-    const url = newest(await laibLinks(chain.chainId), chain, "PromoFull", storeId);
+    const url = newest(await laibLinks(chain.chainId, { branch: storeId, kind: "PromoFull" }), chain, "PromoFull", storeId);
     if (!url) return {};
     return parsePromos(decodeFile(await fetchBuffer(url)));
   },
