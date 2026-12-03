@@ -1,10 +1,14 @@
 // The "price bot": turns a shopping list into real products and finds the
 // cheapest store for the whole basket.
 //
-//   1. readList()      Claude splits the list into items (quantity, weight, brand,
-//                      fat %, ...) and writes a question for items that are too vague.
-//   2. compareBasket() searches every store's price list for candidates, asks Claude
-//                      which products fit each item, and totals the basket per store.
+//   1. readList()       Claude splits the list into items (quantity, weight, brand,
+//                       fat %, ...) and writes a question for items that are too vague.
+//   2. prepareBasket()  loads every store's prices and asks Claude which real
+//                       products fit each item. Items found nowhere are reported,
+//                       so the user can be asked for a replacement.
+//   3. readAnswers()    turns the user's answers (brand, weight, replacement) into
+//                       changes to the items; repick() re-matches the changed ones.
+//   4. finishBasket()   totals the basket per store, with promotions and clubs.
 import { z } from "zod";
 import { askStructured } from "../ai.js";
 import { loadStores, normalizeHe } from "./catalog.js";
@@ -13,6 +17,8 @@ import { loadStores, normalizeHe } from "./catalog.js";
 // 1. Reading the list
 // ---------------------------------------------------------------------------
 
+const UNITS = ["יחידה", "קג", "גרם", "ליטר"];
+
 const ItemsSchema = z.object({
   items: z.array(
     z.object({
@@ -20,76 +26,94 @@ const ItemsSchema = z.object({
       display: z.string().describe("איך הפריט נכתב ברשימה, כולל כמות"),
       search: z
         .array(z.string())
-        .describe("2-4 מילות חיפוש קצרות כפי שהן מופיעות בשמות מוצרים בסופר. למשל: ['קוטג', 'גבינת קוטג']"),
-      quantity: z.number().nullable().describe("כמות מספרית אם נכתבה, אחרת null"),
-      unit: z.enum(["יחידה", "קג", "גרם", "ליטר"]).nullable().describe("יחידת הכמות אם נכתבה"),
+        .describe("2-4 מילות חיפוש קצרות כפי שהן מופיעות בשמות מוצרים בסופר, ביחיד וברבים. למשל: ['חציל', 'חצילים']"),
+      quantity: z.number().nullable().describe("כמות מספרית אם נכתבה (או כמות שמורה), אחרת null"),
+      unit: z.enum(UNITS).nullable().describe("יחידת הכמות"),
       byWeight: z.boolean().describe("true לירקות, פירות, בשר ודגים שנמכרים לפי משקל"),
       spec: z.string().describe("דרישות מדויקות שידועות (מותג, אחוז שומן, גודל אריזה). ריק אם אין"),
       question: z
         .string()
         .nullable()
-        .describe("שאלה קצרה למשתמש אם חסר פרט חשוב (מותג/אחוז שומן/גודל) ואין העדפה שמורה. אחרת null"),
+        .describe("שאלה קצרה למשתמש אם חסר פרט חשוב (מותג/אחוז שומן/סוג) ואין העדפה שמורה. אחרת null"),
     })
   ),
 });
 
 const READ_SYSTEM = `אתה עוזר קניות בסופרמרקט בישראל. תקבל רשימת קניות ותפרק אותה לפריטים.
 כללים:
-- כל מוצר הוא פריט נפרד. אל תמציא פריטים שלא ברשימה. התעלם מכותרות קטגוריה.
-- ירקות, פירות, בשר ודגים טריים: byWeight=true. אם נכתב משקל (למשל "2 קילו עגבניות") שים quantity ו-unit. אם לא נכתב משקל, quantity=null ואל תשאל עליו.
-- מוצרים שבהם יש הבדל משמעותי בין גרסאות (מוצרי חלב: חלב, קוטג', גבינות, יוגורט, שמנת; לחם; קפה; ביצים בגודל שונה; מוצרי ניקיון וכו'):
+- כל מוצר הוא פריט נפרד. אל תמציא פריטים שלא ברשימה. התעלם מכותרות קטגוריה ומהערות שאינן מוצרים.
+- "ירקות ופירות במשקל": byWeight=true. אם נכתב משקל או כמות (למשל "2 קילו עגבניות", "6 בננות") שים quantity ו-unit.
+  אם לא נכתבה כמות אבל יש כמות שמורה למוצר, השתמש בה. אחרת quantity=null (תהיה שאלה נפרדת על המשקל, אל תכתוב question על משקל).
+- מוצרים ארוזים בלי כמות: quantity=null (נחשב כ-1).
+- מוצרים שבהם יש הבדל משמעותי בין גרסאות (מוצרי חלב: חלב, קוטג', גבינות, יוגורט, שמנת; לחם; קפה; ביצים; בשר; מוצרי ניקיון וכו'):
   אם ברשימה לא כתוב מותג/אחוז שומן/סוג, ואין לזה העדפה שמורה, כתוב question קצרה וספציפית. למשל: "חלב - איזה אחוז שומן ואיזו חברה? (למשל: תנובה 3%, או 'לא משנה')".
 - אם יש העדפה שמורה למוצר, העתק אותה ל-spec ואל תשאל.
 - אם ההעדפה הכללית היא "הכי זול", שאל רק כשבאמת אי אפשר לדעת מה רוצים (למשל אחוז שומן), לא על מותג.
-- מילות החיפוש: בעברית, קצרות, בכתיב שמופיע על מדפים (קוטג ולא קוטג׳, עגבניה וגם עגבניות).`;
+- מילות החיפוש: בעברית, קצרות, בכתיב שמופיע על מדפים (קוטג ולא קוטג׳), גם ביחיד וגם ברבים.`;
+
+function listOf(obj, fmt) {
+  return Object.entries(obj || {}).map(([k, v]) => `${k}: ${fmt(v)}`).join("\n") || "(אין)";
+}
 
 /**
  * @param {string} listText  the shopping list (free text)
- * @param {object} profile   { prefs: {key: text}, general: "cheapest"|"brands" }
+ * @param {object} profile   { prefs: {key: text}, qty: {key: {quantity, unit}}, general }
+ * @returns items with an `id` (their index)
  */
 export async function readList(listText, profile, config) {
-  const prefs = Object.entries(profile.prefs || {})
-    .map(([k, v]) => `${k}: ${v}`)
-    .join("\n");
   const general = profile.general === "brands" ? "מעדיף מותגים מוכרים" : "הכי זול";
   const { items } = await askStructured({
     system: READ_SYSTEM,
     user:
       `העדפה כללית: ${general}\n` +
-      `העדפות שמורות למוצרים:\n${prefs || "(אין)"}\n\n` +
+      `העדפות שמורות למוצרים:\n${listOf(profile.prefs, (v) => v)}\n\n` +
+      `כמויות שמורות (כשלא נכתבה כמות):\n${listOf(profile.qty, (v) => `${v.quantity} ${v.unit}`)}\n\n` +
       `<list>\n${listText}\n</list>`,
     schema: ItemsSchema,
     config,
   });
-  return items;
+  return items.map((it, id) => ({ ...it, id }));
 }
 
-const AnswersSchema = z.object({
-  answers: z.array(
+const UpdatesSchema = z.object({
+  updates: z.array(
     z.object({
-      key: z.string().describe("ה-key של הפריט שעליו התשובה"),
-      preference: z.string().describe("ההעדפה במילים קצרות, למשל: תנובה 3% 1 ליטר. אם לא משנה: הכי זול"),
+      id: z.number().describe("מספר הפריט [id]"),
+      spec: z.string().nullable().describe("העדפה (מותג/אחוז שומן/סוג) במילים קצרות. 'לא משנה' -> 'הכי זול'. null אם לא נענה"),
+      quantity: z.number().nullable().describe("כמות/משקל אם נענה, אחרת null"),
+      unit: z.enum(UNITS).nullable(),
+      replacement: z
+        .string()
+        .nullable()
+        .describe("אם המשתמש ביקש מוצר אחר במקום: שם המוצר החלופי כפי שמחפשים בסופר. אחרת null"),
+      drop: z.boolean().describe("true אם המשתמש אמר לוותר על הפריט"),
     })
   ),
 });
 
-/** Turn the user's free-text answers into per-item preferences. */
-export async function readAnswers(questions, answerText, config) {
-  const { answers } = await askStructured({
+/**
+ * Turn the user's free-text answers into changes to the items.
+ * @param {Array<{id, display, asked}>} asked  what was asked about each item
+ */
+export async function readAnswers(asked, answerText, config) {
+  const { updates } = await askStructured({
     system:
-      "המשתמש ענה על שאלות לגבי רשימת קניות. התאם כל תשובה לפריט שלה (לפי המספר או לפי התוכן) והחזר העדפה קצרה. אל תמציא תשובות לשאלות שלא נענו.",
+      "המשתמש ענה על שאלות לגבי רשימת קניות. לכל פריט שהמשתמש התייחס אליו, החזר עדכון. " +
+      "התשובה יכולה להתייחס לפריט לפי מספר השאלה, לפי שם הפריט, או כתשובה כללית לכמה פריטים (למשל 'כל הירקות 1 קילו'). " +
+      "אל תמציא תשובות לפריטים שלא התייחס אליהם. משקל של ירקות ופירות: ביחידה קג, אלא אם נאמר יחידות.",
     user:
-      "השאלות:\n" +
-      questions.map((q, i) => `${i + 1}. [${q.key}] ${q.question}`).join("\n") +
+      "הפריטים והשאלות:\n" +
+      asked.map((a) => `[${a.id}] ${a.display} — ${a.asked}`).join("\n") +
       `\n\nהתשובה של המשתמש:\n${answerText}`,
-    schema: AnswersSchema,
+    schema: UpdatesSchema,
     config,
   });
-  return answers;
+  const valid = new Set(asked.map((a) => a.id));
+  return updates.filter((u) => valid.has(u.id));
 }
 
 // ---------------------------------------------------------------------------
-// 2. Searching and pricing
+// 2. Searching
 // ---------------------------------------------------------------------------
 
 // slim item fields (see sources.parseItems)
@@ -124,6 +148,13 @@ function buildPool(loaded) {
   return pool;
 }
 
+/** "חצילים" should also find "חציל", "עגבניות" -> "עגבני(ה)". */
+function wordIn(norm, w) {
+  if (norm.includes(w)) return true;
+  if (w.length > 4 && /(ים|ות)$/.test(w)) return norm.includes(w.slice(0, -2));
+  return false;
+}
+
 /** Products whose name matches the item's search words, best first. */
 function candidatesFor(item, pool, limit = item.byWeight ? 40 : 30) {
   const terms = [...new Set([...(item.search || []), item.key])].map(normalizeHe).filter(Boolean);
@@ -133,10 +164,9 @@ function candidatesFor(item, pool, limit = item.byWeight ? 40 : 30) {
     for (const t of terms) {
       const words = t.split(" ").filter((w) => w.length > 1);
       if (!words.length) continue;
-      const hit = words.filter((w) => p.norm.includes(w)).length;
-      if (hit < words.length) continue; // every word of the term must appear
+      if (!words.every((w) => wordIn(p.norm, w))) continue; // every word of the term must appear
       let score = 1;
-      if (p.norm.startsWith(words[0])) score += 1; // "חלב ..." rather than "... חלב"
+      if (p.norm.startsWith(words[0].slice(0, 3))) score += 1; // "חלב ..." rather than "... חלב"
       if (item.byWeight && p.weighted) score += 1;
       // a short name ("עגבניה", "מלפפון") is the plain product, not a processed one
       if (p.norm.split(" ").length <= words.length + 1) score += 1.5;
@@ -151,7 +181,7 @@ function candidatesFor(item, pool, limit = item.byWeight ? 40 : 30) {
 const PicksSchema = z.object({
   picks: z.array(
     z.object({
-      key: z.string(),
+      id: z.number().describe("מספר הפריט [id]"),
       acceptable: z
         .array(z.string())
         .describe("ברקודים (code) של מוצרים שמתאימים לפריט, הכי מתאים קודם. ריק אם אין מתאים"),
@@ -159,13 +189,15 @@ const PicksSchema = z.object({
   ),
 });
 
-const PICK_SYSTEM = `אתה מתאים פריטים מרשימת קניות למוצרים אמיתיים בסופר.
+const PICK_SYSTEM = `אתה מתאים פריטים מרשימת קניות של משפחה למוצרים אמיתיים בסופר.
 לכל פריט תקבל מועמדים (code | שם | גודל | טווח מחירים | בכמה סניפים). בחר את כל המועמדים שמתאימים לפריט ולדרישות שלו (spec).
 - אם יש spec (מותג, אחוז שומן, גודל): רק מוצרים שעומדים בו.
-- אם spec הוא "הכי זול" או ריק: כל מוצר סביר מאותו סוג, בגודל אריזה רגיל.
+- אם spec הוא "הכי זול" או ריק: כל מוצר סביר מאותו סוג, בגודל אריזה רגיל לבית.
+- לא אריזות מוסדיות/סיטונאיות/קייטרינג (למשל "מוסדי", "10-A", דליים, ארגזים, 5 ק"ג של מוצר ארוז), אלא אם נכתב במפורש.
 - אל תערבב גדלים שונים מאוד (חלב 1 ליטר מול 3 ליטר) אלא אם הכמות ברשימה מתאימה.
-- פריט לפי משקל (byWeight): רק המוצר עצמו שנמכר לפי קילו (עגבניה, לא עגבניות מרוסקות או שרי, אלא אם נכתב שרי).
-- אל תבחר מוצרים מסוג אחר רק כי יש בשם מילה דומה.`;
+- פריט לפי משקל (byWeight): המוצר הטרי עצמו (עגבניה, לא עגבניות מרוסקות או מיובשות; שרי רק אם נכתב שרי). גם גרסה ארוזה של אותו ירק טרי מתאימה.
+- אל תבחר מוצרים מסוג אחר רק כי יש בשם מילה דומה.
+- החזר פריט לכל [id] שקיבלת, גם אם הרשימה ריקה.`;
 
 function fmtCandidate(p) {
   const prices = [...p.prices.values()];
@@ -174,36 +206,65 @@ function fmtCandidate(p) {
   return `${p.code} | ${p.name}${p.brand ? ` (${p.brand})` : ""} | ${size} | ${min === max ? min : `${min}-${max}`}₪ | ${p.prices.size} סניפים`;
 }
 
-async function pickProducts(items, pool, config) {
+/** Ask Claude which candidates fit each item; updates picks (Map id -> codes). */
+async function pickProducts(items, pool, picks, config) {
   const blocks = [];
   const cands = new Map();
   for (const item of items) {
     const list = candidatesFor(item, pool);
-    cands.set(item.key, list);
+    cands.set(item.id, list);
+    if (!list.length) {
+      picks.set(item.id, []);
+      continue;
+    }
     blocks.push(
-      `### ${item.key} — "${item.display}"` +
+      `### [${item.id}] ${item.key} — "${item.display}"` +
         (item.spec ? ` | spec: ${item.spec}` : "") +
         (item.byWeight ? " | byWeight" : "") +
         "\n" +
-        (list.length ? list.map(fmtCandidate).join("\n") : "(אין מועמדים)")
+        list.map(fmtCandidate).join("\n")
     );
   }
-  const picks = new Map();
-  // a few items per request keeps each request small
-  for (let i = 0; i < blocks.length; i += 12) {
-    const { picks: part } = await askStructured({
-      system: PICK_SYSTEM,
-      user: blocks.slice(i, i + 12).join("\n\n"),
-      schema: PicksSchema,
-      config,
-    });
-    for (const p of part) {
-      const valid = new Set((cands.get(p.key) || []).map((c) => c.code));
-      picks.set(p.key, p.acceptable.filter((c) => valid.has(c)));
+  // a few items per request keeps each request small; run 3 requests at a time
+  const chunks = [];
+  for (let i = 0; i < blocks.length; i += 10) chunks.push(blocks.slice(i, i + 10).join("\n\n"));
+  for (let i = 0; i < chunks.length; i += 3) {
+    const results = await Promise.all(
+      chunks.slice(i, i + 3).map((user) => askStructured({ system: PICK_SYSTEM, user, schema: PicksSchema, config }))
+    );
+    for (const { picks: part } of results) {
+      for (const p of part) {
+        const valid = new Set((cands.get(p.id) || []).map((c) => c.code));
+        picks.set(p.id, p.acceptable.filter((c) => valid.has(c)));
+      }
     }
   }
-  return picks;
+  for (const item of items) if (!picks.has(item.id)) picks.set(item.id, []);
 }
+
+/** Load all stores' prices and match the items. Returns a context for the next steps. */
+export async function prepareBasket(items, stores, config) {
+  const { loaded, errors } = await loadStores(stores);
+  if (!loaded.length) throw new Error("לא הצלחתי להוריד מחירים מאף סניף.\n" + errors.join("\n"));
+  const pool = buildPool(loaded);
+  const picks = new Map();
+  await pickProducts(items, pool, picks, config);
+  return { loaded, errors, pool, picks, storeKeys: stores.map((s) => `${s.chain}-${s.storeId}`).join(",") };
+}
+
+/** Re-match only these items (after the user changed their spec or asked for a replacement). */
+export async function repick(ctx, items, config) {
+  if (items.length) await pickProducts(items, ctx.pool, ctx.picks, config);
+}
+
+/** Items no store has. */
+export function notFound(ctx, items) {
+  return items.filter((i) => !(ctx.picks.get(i.id) || []).length);
+}
+
+// ---------------------------------------------------------------------------
+// 3. Pricing
+// ---------------------------------------------------------------------------
 
 function kgOf(item) {
   if (item.quantity == null) return null;
@@ -236,6 +297,9 @@ function priceWithPromos(regular, n, promos, inClub) {
   return { ...best, tip: best.promo ? null : tip };
 }
 
+/** Rough weight of one unit, for produce counted in units ("6 בננות"). */
+const UNIT_KG = 0.2;
+
 /** The cheapest acceptable product of an item in one store. */
 function lineFor(item, codes, pool, storeIdx, promos, inClub) {
   let best = null;
@@ -245,7 +309,7 @@ function lineFor(item, codes, pool, storeIdx, promos, inClub) {
     if (regular == null) continue;
     let n, perKg = false;
     if (p.weighted) {
-      const kg = kgOf(item);
+      const kg = kgOf(item) ?? (item.unit === "יחידה" && item.quantity ? item.quantity * UNIT_KG : null);
       n = kg ?? 1;
       perKg = kg == null;
     } else {
@@ -262,112 +326,114 @@ function median(nums) {
   return s.length ? s[Math.floor(s.length / 2)] : 0;
 }
 
-function rankStores(loaded, items, picks, pool, inClub) {
+function rankStores({ loaded, picks, pool }, items, inClub) {
   const ranking = loaded.map(({ store, promos }, storeIdx) => {
     const club = inClub(store);
     const lines = items.map((item) => ({
       item,
-      line: lineFor(item, picks.get(item.key) || [], pool, storeIdx, promos, club),
+      line: lineFor(item, picks.get(item.id) || [], pool, storeIdx, promos, club),
     }));
     return { store, club, lines, total: lines.reduce((s, l) => s + (l.line?.total || 0), 0) };
   });
-  // Fair comparison: a missing item counts at its median price elsewhere.
+  // A missing item counts at its median price elsewhere, so stores can be compared.
   for (const r of ranking) {
-    r.missing = r.lines.filter((l) => !l.line && (picks.get(l.item.key) || []).length);
+    r.missing = r.lines.filter((l) => !l.line && (picks.get(l.item.id) || []).length);
+    r.found = r.lines.filter((l) => l.line).length;
     r.estimate =
       r.total +
       r.missing.reduce((s, m) => {
-        const others = ranking.map((o) => o.lines.find((l) => l.item.key === m.item.key)?.line?.total).filter(Boolean);
+        const others = ranking.map((o) => o.lines.find((l) => l.item.id === m.item.id)?.line?.total).filter(Boolean);
         return s + median(others);
       }, 0);
   }
-  return ranking.sort((a, b) => a.estimate - b.estimate);
+  // A store missing many items can't win: it would mean a second trip anyway.
+  const bestFound = Math.max(...ranking.map((r) => r.found));
+  const allowed = Math.max(2, Math.round(items.length * 0.1));
+  for (const r of ranking) r.complete = r.found >= bestFound - allowed;
+  return ranking.sort((a, b) => b.complete - a.complete || a.estimate - b.estimate);
 }
 
 /**
- * Compare the basket across stores.
+ * Total the basket in every store.
  * @param {string[]} clubs  chain keys whose customer club the user is a member of
- * @returns {Promise<{ ranking, joinTips, items, picks, errors, storeCount }>}
  */
-export async function compareBasket(items, stores, config, clubs = []) {
-  const { loaded, errors } = await loadStores(stores);
-  if (!loaded.length) throw new Error("לא הצלחתי להוריד מחירים מאף סניף.\n" + errors.join("\n"));
-
-  const pool = buildPool(loaded);
-  const picks = await pickProducts(items, pool, config);
-
+export function finishBasket(ctx, items, clubs = []) {
   const member = new Set(clubs);
-  const ranking = rankStores(loaded, items, picks, pool, (s) => member.has(s.chain));
+  const ranking = rankStores(ctx, items, (s) => member.has(s.chain));
+  const winner = ranking[0];
 
   // Would joining another chain's club make it cheaper than the winner?
-  const withAllClubs = rankStores(loaded, items, picks, pool, () => true);
-  const joinTips = withAllClubs
-    .filter((r) => !member.has(r.store.chain) && r.estimate < ranking[0].estimate - Math.max(5, ranking[0].estimate * 0.03))
+  const joinTips = rankStores(ctx, items, () => true)
+    .filter((r) => r.complete && !member.has(r.store.chain) && r.estimate < winner.estimate - Math.max(5, winner.estimate * 0.03))
     .slice(0, 2)
-    .map((r) => ({ store: r.store, estimate: r.estimate, saving: ranking[0].estimate - r.estimate }));
+    .map((r) => ({ store: r.store, estimate: r.estimate, saving: winner.estimate - r.estimate }));
 
-  return { ranking, joinTips, items, picks, errors, storeCount: loaded.length };
+  return { ranking, joinTips, items, picks: ctx.picks, errors: ctx.errors, storeCount: ctx.loaded.length };
+}
+
+/** One-shot comparison without questions (kept for simple use). */
+export async function compareBasket(items, stores, config, clubs = []) {
+  const ctx = await prepareBasket(items, stores, config);
+  return finishBasket(ctx, items, clubs);
 }
 
 // ---------------------------------------------------------------------------
-// 3. The WhatsApp message
+// 4. The WhatsApp messages
 // ---------------------------------------------------------------------------
 
 const shekel = (n) => `${n.toFixed(2)} ₪`;
+const storeName = (s) => `${s.chainName} ${s.name}`;
 
+/** Short result: who wins and by how much. */
 export function formatComparison({ ranking, joinTips = [], items, picks, errors, storeCount }, P = "!") {
   const medals = ["🥇", "🥈", "🥉"];
-  const out = [];
-  out.push(`🛒 *השוואת סל* — ${items.length} מוצרים, ${storeCount} סניפים\n`);
+  const out = [`🛒 *איפה הסל הכי זול* (${items.length} מוצרים, ${storeCount} סניפים)\n`];
 
-  ranking.slice(0, 3).forEach((r, i) => {
-    const miss = r.missing.length ? ` (חסרים ${r.missing.length}, עם כולם בערך ${shekel(r.estimate)})` : "";
-    const club = r.club ? " 💳" : "";
-    out.push(`${medals[i]} ${r.store.chainName} ${r.store.name}${club} — *${shekel(r.total)}*${miss}`);
+  const top = ranking.filter((r) => r.complete).slice(0, 3);
+  top.forEach((r, i) => {
+    const miss = r.missing.length ? ` (חסרים ${r.missing.length})` : "";
+    out.push(`${medals[i]} ${storeName(r.store)}${r.club ? " 💳" : ""} — *${shekel(r.estimate)}*${miss}`);
   });
-  if (ranking.length > 3) {
-    const last = ranking[ranking.length - 1];
-    out.push(`הכי יקר: ${last.store.chainName} ${last.store.name} — ${shekel(last.total)}`);
+  const completes = ranking.filter((r) => r.complete);
+  const priciest = completes[completes.length - 1];
+  if (completes.length > 3) {
+    out.push(`\nהכי יקר: ${storeName(priciest.store)} — ${shekel(priciest.estimate)}`);
+    out.push(`חיסכון בבחירה הנכונה: *${shekel(priciest.estimate - top[0].estimate)}*`);
   }
 
-  const best = ranking[0];
-  out.push(`\n*הסל ב${best.store.chainName} ${best.store.name}:*`);
+  const best = top[0];
+  if (best.missing.length) out.push(`\n⚠️ חסר ב${best.store.chainName}: ${best.missing.map((m) => m.item.key).join(", ")}`);
+  const none = items.filter((i) => !(picks.get(i.id) || []).length);
+  if (none.length) out.push(`⚠️ לא נמצא באף סניף: ${none.map((i) => i.key).join(", ")}`);
+
+  for (const t of joinTips) {
+    out.push(
+      `\n💳 עם כרטיס מועדון של ${t.store.chainName} הסל ב${t.store.name} ייצא ${shekel(t.estimate)} ` +
+        `(זול ב-${shekel(t.saving)}). כבר חבר? ${P}מועדון ${t.store.chainName}`
+    );
+  }
+  if (errors.length) out.push(`\n(לא הצלחתי לבדוק: ${errors.map((e) => e.split(":")[0]).join(", ")})`);
+  out.push(`\nלפירוט המוצרים והמחירים: ${P}פירוט`);
+  out.push(`ℹ️ כולל מבצעים שמפורסמים. לא כולל קופונים, הנחות אשראי ומבצעים באפליקציה.`);
+  return out.join("\n");
+}
+
+/** Full list for the winning store (sent only on request). */
+export function formatDetail({ ranking }) {
+  const best = ranking.find((r) => r.complete) || ranking[0];
+  const out = [`*הסל ב${storeName(best.store)}:*`];
   let saved = 0;
   const tips = [];
   for (const { item, line } of best.lines) {
     if (!line) continue;
-    const qty =
-      line.product.weighted && !line.perKg
-        ? ` × ${kgOf(item)} ק"ג`
-        : !line.product.weighted && line.n > 1
-          ? ` × ${line.n}`
-          : "";
-    const price = line.perKg ? `${shekel(line.price)} לק"ג (לא צוין משקל)` : shekel(line.total);
-    const promo = line.promo ? ` 🏷️ ${line.promo}` : "";
-    out.push(`• ${line.product.name}${qty} — ${price}${promo}`);
+    const qty = line.product.weighted && !line.perKg ? ` × ${+line.n.toFixed(2)} ק"ג` : !line.product.weighted && line.n > 1 ? ` × ${line.n}` : "";
+    const price = line.perKg ? `${shekel(line.price)} לק"ג` : shekel(line.total);
+    out.push(`• ${line.product.name}${qty} — ${price}${line.promo ? " 🏷️" : ""}`);
     if (line.promo) saved += line.regular * line.n - line.total;
     if (line.tip) tips.push(`${line.product.name}: ${line.tip.desc}`);
   }
-  if (saved > 0.5) out.push(`(חסכת ${shekel(saved)} במבצעים)`);
-  if (tips.length) out.push(`\n💡 מבצעים אם קונים יותר:\n` + tips.map((t) => `• ${t}`).join("\n"));
-
-  const notFound = items.filter((i) => !(picks.get(i.key) || []).length).map((i) => i.display);
-  if (best.missing.length) out.push(`\n⚠️ אין בסניף הזה: ${best.missing.map((m) => m.item.display).join(", ")}`);
-  if (notFound.length) out.push(`⚠️ לא מצאתי בכלל: ${notFound.join(", ")}`);
-
-  for (const t of joinTips) {
-    out.push(
-      `\n💳 אם תצטרף למועדון של ${t.store.chainName}, הסל ב${t.store.name} ייצא בערך ${shekel(t.estimate)} ` +
-        `(זול ב-${shekel(t.saving)}). אם אתה כבר חבר, כתוב: ${P}מועדון ${t.store.chainName}`
-    );
-  }
-
-  if (errors.length) out.push(`\n(לא הצלחתי לבדוק: ${errors.map((e) => e.split(":")[0]).join(", ")})`);
-  if (best.lines.some((l) => l.line?.perKg)) out.push(`\n(ירקות ופירות בלי משקל נספרו בסכום לפי 1 ק"ג)`);
-  out.push(
-    `\nℹ️ כולל מבצעים שהרשתות מפרסמות${ranking.some((r) => r.club) ? " ומבצעי מועדון (💳)" : ""}. ` +
-      `לא כולל קופונים, מבצעים מעל סכום קנייה, הנחות אשראי ומבצעים באפליקציה.`
-  );
+  if (saved > 0.5) out.push(`\n🏷️ = מבצע (חיסכון של ${shekel(saved)})`);
+  if (tips.length) out.push(`\n💡 משתלם לקנות יותר:\n` + tips.map((t) => `• ${t}`).join("\n"));
   return out.join("\n");
 }
 

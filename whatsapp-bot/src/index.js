@@ -112,9 +112,9 @@ client.on("message_create", async (msg) => {
       }
     }
 
-    // 1b) answers to the setup questionnaire: plain text in my own chat
-    if (msg.fromMe && !isGroup && body && shopping.isWizardActive()) {
-      if (myIds.has(chatId) || (await isChatWithMyself(msg))) return shopping.wizardAnswer(body);
+    // 1b) answers to the setup questionnaire or to the price questions: plain text in my own chat
+    if (msg.fromMe && !isGroup && body && shopping.wantsPlainText()) {
+      if (myIds.has(chatId) || (await isChatWithMyself(msg))) return shopping.plainText(body);
     }
 
     // 2) store messages of watched groups

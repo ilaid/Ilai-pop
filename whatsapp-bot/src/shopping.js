@@ -6,8 +6,8 @@
 //   prefs { "חלב": "תנובה 3% 1 ליטר", ... }, task (the weekly shopping list task)
 import * as store from "./store.js";
 import { explainError } from "./ai.js";
-import { findStoresInCity, pruneCache } from "./prices/catalog.js";
-import { readList, readAnswers, compareBasket, formatComparison } from "./prices/basket.js";
+import { findStoresInCity, pruneCache, isWholesale } from "./prices/catalog.js";
+import { readList, readAnswers, prepareBasket, repick, notFound, finishBasket, formatComparison, formatDetail } from "./prices/basket.js";
 
 const ANSWER_TIMEOUT_MS = 3 * 60 * 60 * 1000; // compare anyway after 3 hours without answers
 
@@ -44,9 +44,10 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
         `*באיזו עיר אתה עושה קניות?*`,
       async answer(text, w) {
         await sendToMe(`מחפש סניפים ב${text}... (יכול לקחת דקה בפעם הראשונה)`);
-        const { stores, errors } = await findStoresInCity(text);
+        let { stores, errors } = await findStoresInCity(text);
         if (errors.length) console.error("שגיאות בחיפוש סניפים:", errors);
         if (!stores.length) return `לא מצאתי סניפים ב"${text}". נסה לכתוב את שם העיר אחרת (למשל "תל אביב" או "ראשון לציון").`;
+        stores = stores.filter((s) => !isWholesale(s)); // wholesale stores are not for a regular basket
         stores.sort((a, b) => a.chainName.localeCompare(b.chainName, "he"));
         w.city = text;
         w.found = stores;
@@ -239,70 +240,150 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
   // -------------------------------------------------------------------------
 
   let running = false;
+  let ctxCache = null; // loaded prices + matches of the comparison waiting for answers
 
-  /** Start a comparison of a shopping list (free text). */
-  async function compareList(listText) {
-    const p = profile();
-    if (!p.stores?.length) return sendToMe(`קודם צריך לבחור עיר וסניפים: ${P}הגדרות`);
-    if (running) return sendToMe("כבר עובד על השוואה, רגע...");
-    running = true;
-    try {
-      store.updateState((s) => (s.lastShoppingList = listText));
-      const items = await readList(listText, p, config);
-      if (!items.length) return sendToMe("לא מצאתי מוצרים ברשימה.");
-      const questions = items.filter((i) => i.question).map((i) => ({ key: i.key, question: i.question }));
-      if (questions.length) {
-        store.updateState((s) => (s.pendingCompare = { items, questions, at: Date.now() }));
-        return sendToMe(
-          `*לפני ההשוואה, כמה שאלות* (אזכור את התשובות לפעמים הבאות):\n\n` +
-            questions.map((q, i) => `${i + 1}. ${q.question}`).join("\n") +
-            `\n\nענה בהודעה אחת, למשל:\n${P}ענה 1 תנובה 3%, 2 לא משנה` +
-            `\n\nאו ${P}השווה כדי להשוות בלי לענות (אקח את הכי זול). בעוד 3 שעות אשווה לבד.`
-        );
+  const activeStores = () => (profile().stores || []).filter((s) => !isWholesale(s));
+
+  function guarded(fn) {
+    return async (...args) => {
+      if (running) return sendToMe("כבר עובד על השוואה, רגע...");
+      running = true;
+      try {
+        await fn(...args);
+      } catch (err) {
+        console.error("שגיאה בהשוואה:", err, err.cause);
+        await sendToMe(`משהו השתבש בהשוואה: ${explainError(err)}`);
+      } finally {
+        running = false;
       }
-      await runComparison(items);
-    } catch (err) {
-      console.error("שגיאה בהשוואה:", err, err.cause);
-      await sendToMe(`משהו השתבש בהשוואה: ${explainError(err)}`);
-    } finally {
-      running = false;
-    }
+    };
   }
 
-  async function runComparison(items) {
-    store.updateState((s) => delete s.pendingCompare);
+  /** All the questions needed to complete the basket, asked in one message. */
+  function buildQuestions(items, ctx) {
+    const questions = []; // { text, ids }
+    for (const i of items) if (i.question) questions.push({ text: i.question, ids: [i.id] });
+
+    const noWeight = items.filter((i) => i.byWeight && i.quantity == null);
+    if (noWeight.length) {
+      questions.push({
+        text: `כמה לקנות מכל אחד? ${noWeight.map((i) => i.key).join(", ")}\n   (למשל: עגבניות 2 קילו, בננות 6 יחידות, או "כל השאר 1 קילו")`,
+        ids: noWeight.map((i) => i.id),
+        weight: true,
+      });
+    }
+    const none = notFound(ctx, items);
+    if (none.length) {
+      questions.push({
+        text: `לא מצאתי באף סניף: ${none.map((i) => i.display).join(", ")}\n   מה לקחת במקום? (אפשר לכתוב שם אחר, או "לוותר")`,
+        ids: none.map((i) => i.id),
+        replace: true,
+      });
+    }
+    return questions;
+  }
+
+  /** Start a comparison of a shopping list (free text). */
+  const compareList = guarded(async (listText) => {
     const p = profile();
-    await sendToMe(`משווה ${items.length} מוצרים ב-${p.stores.length} סניפים...`);
-    const result = await compareBasket(items, p.stores, config, p.clubs || []);
+    if (!activeStores().length) return sendToMe(`קודם צריך לבחור עיר וסניפים: ${P}הגדרות`);
+    store.updateState((s) => (s.lastShoppingList = listText));
+    const items = await readList(listText, p, config);
+    if (!items.length) return sendToMe("לא מצאתי מוצרים ברשימה.");
+    await sendToMe(`בודק ${items.length} מוצרים ב-${activeStores().length} סניפים... (כדקה)`);
+    const ctx = await prepareBasket(items, activeStores(), config);
+
+    const questions = buildQuestions(items, ctx);
+    if (!questions.length) return finish(items, ctx);
+
+    ctxCache = ctx;
+    store.updateState((s) => (s.pendingCompare = { items, questions, at: Date.now() }));
+    await sendToMe(
+      `*כדי להשלים את הסל, כמה שאלות* (אזכור את התשובות לפעם הבאה):\n\n` +
+        questions.map((q, n) => `${n + 1}. ${q.text}`).join("\n\n") +
+        `\n\nענה כאן בהודעה אחת, בלי ${P}. למשל:\n1 תנובה 3%, 2 לא משנה, 3 עגבניות 2 קילו וכל השאר 1 קילו` +
+        `\n\nלהשוות בלי לענות: ${P}השווה (בעוד 3 שעות אשווה לבד)`
+    );
+  });
+
+  async function finish(items, ctx) {
+    store.updateState((s) => delete s.pendingCompare);
+    ctxCache = null;
+    const result = finishBasket(ctx, items, profile().clubs || []);
+    store.updateState((s) => (s.lastDetail = formatDetail(result)));
     await sendToMe(formatComparison(result, P));
   }
 
-  /** Continue a waiting comparison; unanswered questions become "cheapest". */
-  async function resumePending(answerText) {
+  /** Continue a waiting comparison with the user's answers (or none). */
+  const resumePending = guarded(async (answerText) => {
     const pend = store.getState().pendingCompare;
     if (!pend) return sendToMe(`אין שאלות פתוחות. להשוואה: ${P}השווה`);
-    if (running) return sendToMe("כבר עובד על השוואה, רגע...");
-    running = true;
-    try {
-      const prefs = {};
-      if (answerText) {
-        for (const a of await readAnswers(pend.questions, answerText, config)) prefs[a.key] = a.preference;
-        saveProfile((p) => (p.prefs = { ...(p.prefs || {}), ...prefs }));
+    const items = pend.items.map((i) => ({ ...i }));
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const changed = new Set();
+    const saved = [];
+
+    if (answerText) {
+      const asked = [];
+      pend.questions.forEach((q, n) => {
+        for (const id of q.ids) {
+          const what = q.weight ? "כמה לקנות (משקל או יחידות)" : q.replace ? "לא נמצא, מה לקחת במקום" : q.text;
+          asked.push({ id, display: `${byId.get(id).display} (שאלה ${n + 1})`, asked: what });
+        }
+      });
+      const updates = await readAnswers(asked, answerText, config);
+      const prefs = {}, qty = {};
+      for (const u of updates) {
+        const it = byId.get(u.id);
+        if (!it) continue;
+        if (u.drop) {
+          it.drop = true;
+          continue;
+        }
+        if (u.spec) {
+          it.spec = [it.spec, u.spec].filter(Boolean).join(", ");
+          it.question = null;
+          prefs[it.key] = u.spec;
+          changed.add(it.id);
+        }
+        if (u.quantity != null) {
+          it.quantity = u.quantity;
+          it.unit = u.unit || (it.byWeight ? "קג" : "יחידה");
+          if (it.byWeight) qty[it.key] = { quantity: it.quantity, unit: it.unit };
+        }
+        if (u.replacement) {
+          it.search = [u.replacement, ...u.replacement.split(/\s+/).filter((w) => w.length > 2).slice(0, 1)];
+          it.key = u.replacement;
+          it.display = `${u.replacement} (במקום ${it.display})`;
+          changed.add(it.id);
+        }
       }
-      const items = pend.items.map((i) =>
-        i.question ? { ...i, spec: [i.spec, prefs[i.key] || "הכי זול"].filter(Boolean).join(", "), question: null } : i
-      );
-      if (Object.keys(prefs).length) {
-        await sendToMe("שמרתי:\n" + Object.entries(prefs).map(([k, v]) => `• ${k}: ${v}`).join("\n"));
-      }
-      await runComparison(items);
-    } catch (err) {
-      console.error("שגיאה בהשוואה:", err, err.cause);
-      await sendToMe(`משהו השתבש בהשוואה: ${explainError(err)}`);
-    } finally {
-      running = false;
+      saveProfile((p) => {
+        p.prefs = { ...(p.prefs || {}), ...prefs };
+        p.qty = { ...(p.qty || {}), ...qty };
+      });
+      for (const [k, v] of Object.entries(prefs)) saved.push(`${k}: ${v}`);
+      for (const [k, v] of Object.entries(qty)) saved.push(`${k}: ${v.quantity} ${v.unit === "קג" ? 'ק"ג' : v.unit}`);
     }
-  }
+
+    // unanswered brand questions: take the cheapest
+    for (const it of items) {
+      if (it.question) {
+        it.spec = [it.spec, "הכי זול"].filter(Boolean).join(", ");
+        it.question = null;
+        changed.add(it.id);
+      }
+    }
+    const keep = items.filter((i) => !i.drop);
+    if (saved.length) await sendToMe("שמרתי לפעם הבאה:\n" + saved.map((x) => `• ${x}`).join("\n"));
+    await sendToMe("מחשב...");
+
+    let ctx = ctxCache;
+    const storeKeys = activeStores().map((s) => `${s.chain}-${s.storeId}`).join(",");
+    if (!ctx || ctx.storeKeys !== storeKeys) ctx = await prepareBasket(keep, activeStores(), config);
+    else await repick(ctx, keep.filter((i) => changed.has(i.id)), config);
+    await finish(keep, ctx);
+  });
 
   // old price files take disk space; keep only the last few days
   pruneCache(3);
@@ -331,9 +412,14 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
         await sendToMe(`אין עדיין רשימה. כתוב: ${P}השווה <רשימה>, או הרץ: ${P}משימה רשימת קניות`);
         return true;
 
+      case "פירוט":
+      case "detail":
+        await sendToMe(store.getState().lastDetail || `עוד לא הייתה השוואה. ${P}השווה`);
+        return true;
+
       case "ענה":
       case "answer":
-        if (!arg) return sendToMe(`כתוב את התשובות אחרי ${P}ענה, למשל: ${P}ענה 1 תנובה 3%, 2 לא משנה`), true;
+        if (!arg) return sendToMe(`כתוב את התשובות, למשל: 1 תנובה 3%, 2 לא משנה`), true;
         return resumePending(arg), true;
 
       case "הגדרות":
@@ -413,13 +499,16 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
     startWizard,
     wizardAnswer,
     isWizardActive: () => Boolean(wizard()),
+    /** Plain text in my own chat goes to the questionnaire, or answers open questions. */
+    wantsPlainText: () => Boolean(wizard() || store.getState().pendingCompare),
+    plainText: (text) => (wizard() ? wizardAnswer(text) : resumePending(text)),
     needsOnboarding: () => !profile().onboardingDone && !wizard(),
     profileTask: () => profile().task || null,
     HELP:
       `*בוט מחירים:*\n` +
       `${P}השווה - איפה רשימת הקניות האחרונה הכי זולה\n` +
       `${P}השווה <רשימה> - להשוות רשימה שתכתוב\n` +
-      `${P}ענה <תשובות> - לענות על שאלות לפני השוואה\n` +
+      `${P}פירוט - המוצרים והמחירים בסניף הזול\n` +
       `${P}העדפות / ${P}שכח <מוצר> - מה אני זוכר (איזה חלב וכו')\n` +
       `${P}סניפים - אילו סניפים אני משווה\n` +
       `${P}מועדון - באילו רשתות אתה חבר מועדון\n` +

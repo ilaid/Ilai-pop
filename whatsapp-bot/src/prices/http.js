@@ -37,11 +37,21 @@ export async function fetchBuffer(url, opts, fetchOpts) {
 /** gunzip if needed, then decode UTF-8 / UTF-16 (with or without BOM) to a string. */
 export function decodeFile(buf) {
   if (buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf);
+  if (buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04) buf = unzipFirst(buf);
   if (buf[0] === 0xff && buf[1] === 0xfe) return buf.subarray(2).toString("utf16le");
   if (buf[0] === 0xfe && buf[1] === 0xff) return swap16(buf.subarray(2)).toString("utf16le");
   if (buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf) return buf.subarray(3).toString("utf8");
   if (buf[1] === 0x00 && buf[0] !== 0x00) return buf.toString("utf16le");
   return buf.toString("utf8");
+}
+
+/** The first file inside a .zip (enough for the chains' one-file archives). */
+function unzipFirst(buf) {
+  const method = buf.readUInt16LE(8);
+  const size = buf.readUInt32LE(18);
+  const start = 30 + buf.readUInt16LE(26) + buf.readUInt16LE(28);
+  const data = size ? buf.subarray(start, start + size) : buf.subarray(start);
+  return method === 0 ? Buffer.from(data) : zlib.inflateRawSync(data);
 }
 
 function swap16(b) {

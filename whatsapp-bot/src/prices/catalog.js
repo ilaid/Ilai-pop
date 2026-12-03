@@ -88,6 +88,11 @@ export async function findStoresInCity(cityQuery) {
   return { stores, errors };
 }
 
+/** Wholesale / cash-and-carry branches: not for a regular family basket. */
+export function isWholesale(store) {
+  return /סיטונא|המפיץ|cash\s*&?\s*carry|מוסדי/i.test(`${store.name} ${store.address || ""}`);
+}
+
 export function cityName(code) {
   return LOCALITIES.find(([c]) => c === code)?.[1] || "";
 }

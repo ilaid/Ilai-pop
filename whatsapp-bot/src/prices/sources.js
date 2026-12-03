@@ -18,6 +18,10 @@ export const CHAINS = [
   { key: "stopmarket", name: "סטופ מרקט", type: "cerberus", user: "Stop_Market" },
   { key: "politzer", name: "פוליצר", type: "cerberus", user: "politzer" },
   { key: "cofix", name: "סופר קופיקס", type: "cerberus", user: "SuperCofixApp" },
+  // laibcatalog.co.il (not reachable from outside Israel, so less tested)
+  { key: "mahsanei", name: "מחסני השוק", type: "laib", chainId: "7290661400001" },
+  { key: "victory", name: "ויקטורי", type: "laib", chainId: "7290696200003" },
+  { key: "hcohen", name: "ח. כהן", type: "laib", chainId: "7290455000004" },
 ];
 
 export function chainByKey(key) {
@@ -253,7 +257,76 @@ const cerberus = {
   },
 };
 
-const BY_TYPE = { shufersal, cerberus };
+// ---------------------------------------------------------------------------
+// laibcatalog.co.il (Victory, Mahsanei Hashuk, H. Cohen, ...)
+// ---------------------------------------------------------------------------
+
+const LAIB = "https://laibcatalog.co.il";
+let laibCache = null; // { at, links }
+
+/** All file links on the laibcatalog page(s), as absolute URLs. */
+export async function laibLinks(chainId) {
+  if (!laibCache || Date.now() - laibCache.at > 20 * 60 * 1000) laibCache = { at: Date.now(), pages: new Map() };
+  const key = chainId || "";
+  if (laibCache.pages.has(key)) return laibCache.pages.get(key);
+  const urls = [`${LAIB}/NBCompetitionRegulations.aspx${chainId ? `?code=${chainId}` : ""}`, `${LAIB}/`];
+  const links = new Set();
+  for (const url of urls) {
+    try {
+      const html = await (await httpFetch(url, {}, { timeoutMs: 20000, retries: 1 })).text();
+      for (const m of html.matchAll(/(?:href|value)=["']([^"']+\.(?:xml|gz|zip)[^"']*)["']/gi)) {
+        const raw = m[1].replace(/&amp;/g, "&").replace(/\\/g, "/");
+        links.add(new URL(raw, `${LAIB}/`).href);
+      }
+    } catch (err) {
+      if (url === urls[urls.length - 1] && !links.size) throw err;
+    }
+    if (links.size) break;
+  }
+  const list = [...links];
+  laibCache.pages.set(key, list);
+  return list;
+}
+
+/** "PriceFull7290661400001-001-005-20261203-0900.xml.gz" -> { chainId, store, stamp } */
+function parseFileName(url) {
+  const name = decodeURIComponent(url.split("/").pop().split("?")[0]);
+  const m = name.match(/^[A-Za-z]+?(\d{13})-(.+?)\.(?:xml|gz|zip)/i);
+  if (!m) return null;
+  const parts = m[2].split(/[-_]/);
+  const di = parts.findIndex((x) => /^\d{8,14}$/.test(x));
+  if (di < 1) return null;
+  return { name, chainId: m[1], store: parseInt(parts[di - 1], 10), stamp: parts.slice(di).join("") };
+}
+
+function newest(links, chain, kind, storeId) {
+  return links
+    .filter((u) => new RegExp(`/${kind}`, "i").test(u) || new RegExp(`^${kind}`, "i").test(decodeURIComponent(u.split("/").pop())))
+    .map((u) => ({ u, p: parseFileName(u) }))
+    .filter((x) => x.p && x.p.chainId === chain.chainId && (storeId == null || x.p.store === parseInt(storeId, 10)))
+    .sort((a, b) => b.p.stamp.localeCompare(a.p.stamp))[0]?.u;
+}
+
+const laib = {
+  async stores(chain) {
+    const links = await laibLinks(chain.chainId);
+    const url = newest(links, chain, "Stores");
+    if (!url) throw new Error(`לא נמצא קובץ סניפים (${chain.name})`);
+    return parseStores(decodeFile(await fetchBuffer(url)), chain);
+  },
+  async priceFull(chain, storeId) {
+    const url = newest(await laibLinks(chain.chainId), chain, "PriceFull", storeId);
+    if (!url) throw new Error(`אין קובץ מחירים לסניף ${storeId} (${chain.name})`);
+    return parseItems(decodeFile(await fetchBuffer(url)));
+  },
+  async promoFull(chain, storeId) {
+    const url = newest(await laibLinks(chain.chainId), chain, "PromoFull", storeId);
+    if (!url) return {};
+    return parsePromos(decodeFile(await fetchBuffer(url)));
+  },
+};
+
+const BY_TYPE = { shufersal, cerberus, laib };
 
 export function fetchStores(chain) {
   return BY_TYPE[chain.type].stores(chain);
