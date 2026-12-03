@@ -7,7 +7,7 @@
 import * as store from "./store.js";
 import { explainError } from "./ai.js";
 import { findStoresInCity, pruneCache, isWholesale } from "./prices/catalog.js";
-import { readList, readAnswers, prepareBasket, repick, notFound, finishBasket, formatComparison, formatDetail } from "./prices/basket.js";
+import { readList, readAnswers, suggestChoices, prepareBasket, repick, notFound, finishBasket, formatComparison, formatDetail } from "./prices/basket.js";
 
 const ANSWER_TIMEOUT_MS = 3 * 60 * 60 * 1000; // compare anyway after 3 hours without answers
 
@@ -22,7 +22,7 @@ const DEFAULT_LIST_INSTRUCTION =
  * @param {object} deps
  *   config, prefix ("!"), sendToMe(text), addGroup(name) -> Promise<group|null>
  */
-export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
+export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup }) {
   const profile = () => store.getState().profile || {};
   const saveProfile = (fn) =>
     store.updateState((s) => {
@@ -298,6 +298,13 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
 
     ctxCache = ctx;
     store.updateState((s) => (s.pendingCompare = { items, questions, at: Date.now() }));
+    if (config.polls !== false && sendPoll) {
+      try {
+        return await askWithPolls(items, ctx, questions);
+      } catch (err) {
+        console.error("שליחת סקרים נכשלה, שולח שאלות בטקסט:", err);
+      }
+    }
     await sendToMe(
       `*כדי להשלים את הסל, כמה שאלות* (אזכור את התשובות לפעם הבאה):\n\n` +
         questions.map((q, n) => `${n + 1}. ${q.text}`).join("\n\n") +
@@ -305,6 +312,94 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
         `\n\nלהשוות בלי לענות: ${P}השווה (בעוד 3 שעות אשווה לבד)`
     );
   });
+
+  // ---- multiple-choice questions as WhatsApp polls ----
+
+  const WEIGHTS = ['½ ק"ג', '1 ק"ג', '1.5 ק"ג', '2 ק"ג', '3 ק"ג', "אכתוב בעצמי"];
+  const ANY = "לא משנה (הכי זול)";
+  let voteTimer = null;
+
+  async function askWithPolls(items, ctx, questions) {
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const specItems = items.filter((i) => i.question);
+    const choices = await suggestChoices(ctx, specItems, config);
+    const weightIds = questions.find((q) => q.weight)?.ids || [];
+    const replace = questions.find((q) => q.replace);
+
+    await sendToMe(
+      `*כדי להשלים את הסל* - סמן תשובה בכל סקר למטה 👇
+` +
+        `כשתסיים לענות על כולם אשווה לבד. אזכור את התשובות לפעם הבאה.
+` +
+        `אפשר גם לכתוב כאן תשובה במילים (בלי ${P}), למשל "עגבניות 6 יחידות".`
+    );
+    const polls = {};
+    for (const it of specItems) {
+      const options = [...(choices.get(it.id) || []), ANY];
+      const id = await sendPoll(it.question.slice(0, 200), options);
+      if (id) polls[id] = { id: it.id, kind: "spec", options };
+    }
+    for (const iid of weightIds) {
+      const it = byId.get(iid);
+      const id = await sendPoll(`${it.display} - כמה לקנות?`, WEIGHTS);
+      if (id) polls[id] = { id: iid, kind: "weight", options: WEIGHTS };
+    }
+    if (replace) {
+      await sendToMe(
+        `לא מצאתי באף סניף: ${replace.ids.map((i) => byId.get(i).display).join(", ")}
+` +
+          `אם תרצה משהו במקום, כתוב כאן (בלי ${P}), למשל: "במקום סירציה רוטב צ'ילי". אחרת אוותר עליהם.`
+      );
+    }
+    store.updateState((s) => {
+      if (s.pendingCompare) Object.assign(s.pendingCompare, { polls, pollAnswers: {} });
+    });
+    await sendToMe(`להשוות עכשיו בלי לחכות לכל התשובות: ${P}השווה`);
+  }
+
+  /** A vote on one of our polls. When every poll has an answer, compare. */
+  function onVote(vote) {
+    const pend = store.getState().pendingCompare;
+    const key = vote.parentMsgKey?._serialized || vote.parentMessage?.id?._serialized;
+    const poll = pend?.polls?.[key];
+    if (!poll) return;
+    const sel = vote.selectedOptions?.[0];
+    const answer = sel ? sel.name || poll.options[sel.localId] : null;
+    store.updateState((s) => {
+      const pa = (s.pendingCompare.pollAnswers = s.pendingCompare.pollAnswers || {});
+      if (answer) pa[key] = answer;
+      else delete pa[key];
+    });
+    const done = Object.keys(pend.polls).every((k) => store.getState().pendingCompare.pollAnswers?.[k]);
+    clearTimeout(voteTimer);
+    // a short pause, in case the answer is being changed
+    if (done) voteTimer = setTimeout(() => sendToMe("קיבלתי את כל התשובות 👍").then(() => resumePending("")), 15000);
+  }
+
+  /** A typed answer. While polls are still open, keep it and wait for the rest. */
+  async function textAnswer(text) {
+    const pend = store.getState().pendingCompare;
+    const open = pend?.polls && Object.keys(pend.polls).some((k) => !pend.pollAnswers?.[k]);
+    if (!open) return resumePending(text);
+    store.updateState((s) => (s.pendingCompare.texts = [...(s.pendingCompare.texts || []), text]));
+    await sendToMe(`רשמתי 👍 אשווה כשתענה על כל הסקרים (או ${P}השווה כדי להשוות עכשיו).`);
+  }
+
+  /** Poll answers -> the same shape readAnswers() returns. */
+  function pollUpdates(pend) {
+    const out = [];
+    for (const [key, answer] of Object.entries(pend.pollAnswers || {})) {
+      const poll = pend.polls?.[key];
+      if (!poll) continue;
+      if (poll.kind === "spec") {
+        out.push({ id: poll.id, spec: answer === ANY ? "הכי זול" : answer, quantity: null, unit: null, replacement: null, drop: false });
+      } else if (poll.kind === "weight") {
+        const kg = answer.startsWith("½") ? 0.5 : parseFloat(answer);
+        if (Number.isFinite(kg)) out.push({ id: poll.id, spec: null, quantity: kg, unit: "קג", replacement: null, drop: false });
+      }
+    }
+    return out;
+  }
 
   async function finish(items, ctx) {
     store.updateState((s) => delete s.pendingCompare);
@@ -323,7 +418,9 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
     const changed = new Set();
     const saved = [];
 
-    if (answerText) {
+    const fromPolls = pollUpdates(pend);
+    answerText = [...(pend.texts || []), answerText].filter(Boolean).join("\n");
+    if (answerText || fromPolls.length) {
       const asked = [];
       pend.questions.forEach((q, n) => {
         for (const id of q.ids) {
@@ -331,7 +428,7 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
           asked.push({ id, display: `${byId.get(id).display} (שאלה ${n + 1})`, asked: what });
         }
       });
-      const updates = await readAnswers(asked, answerText, config);
+      const updates = [...fromPolls, ...(answerText ? await readAnswers(asked, answerText, config) : [])];
       const prefs = {}, qty = {};
       for (const u of updates) {
         const it = byId.get(u.id);
@@ -501,7 +598,8 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
     isWizardActive: () => Boolean(wizard()),
     /** Plain text in my own chat goes to the questionnaire, or answers open questions. */
     wantsPlainText: () => Boolean(wizard() || store.getState().pendingCompare),
-    plainText: (text) => (wizard() ? wizardAnswer(text) : resumePending(text)),
+    plainText: (text) => (wizard() ? wizardAnswer(text) : textAnswer(text)),
+    onVote,
     needsOnboarding: () => !profile().onboardingDone && !wizard(),
     profileTask: () => profile().task || null,
     HELP:

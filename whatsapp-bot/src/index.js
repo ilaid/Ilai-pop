@@ -10,7 +10,7 @@ import * as store from "./store.js";
 import { askAboutMessages, explainError } from "./ai.js";
 import { createShopping } from "./shopping.js";
 
-const { Client, LocalAuth } = wweb;
+const { Client, LocalAuth, Poll } = wweb;
 
 const config = JSON.parse(fs.readFileSync("config.json", "utf8"));
 const P = config.commandPrefix || "!";
@@ -44,6 +44,10 @@ const shopping = createShopping({
   config,
   prefix: P,
   sendToMe,
+  async sendPoll(question, options) {
+    const m = await client.sendMessage(myId, new Poll(`${BOT_MARK} ${question}`, options));
+    return m?.id?._serialized;
+  },
   async addGroup(name) {
     await cmdAdd(name, { isGroup: false, chatId: myId });
     return store.watchedGroups().find((g) => g.name === name) || store.watchedGroups().find((g) => g.name.includes(name)) || null;
@@ -93,6 +97,14 @@ client.on("ready", async () => {
 // ---------------------------------------------------------------------------
 // Incoming / outgoing messages
 // ---------------------------------------------------------------------------
+
+client.on("vote_update", (vote) => {
+  try {
+    shopping.onVote(vote);
+  } catch (err) {
+    console.error("שגיאה בהצבעה:", err);
+  }
+});
 
 client.on("message_create", async (msg) => {
   try {

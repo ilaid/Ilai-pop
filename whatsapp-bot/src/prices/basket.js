@@ -257,6 +257,40 @@ export async function repick(ctx, items, config) {
   if (items.length) await pickProducts(items, ctx.pool, ctx.picks, config);
 }
 
+const ChoicesSchema = z.object({
+  questions: z.array(
+    z.object({
+      id: z.number().describe("מספר הפריט [id]"),
+      choices: z.array(z.string()).describe("2-6 אפשרויות קצרות (עד 40 תווים), מהנפוצות קודם. למשל: 'תנובה 3%', 'טרה 1%'"),
+    })
+  ),
+});
+
+/**
+ * Multiple-choice answers for the brand/fat questions, built from the products
+ * that were actually found (for WhatsApp polls).
+ * @returns Map id -> string[]
+ */
+export async function suggestChoices(ctx, items, config) {
+  const blocks = items.map((item) => {
+    const names = (ctx.picks.get(item.id) || []).slice(0, 25).map((c) => ctx.pool.get(c)?.name).filter(Boolean);
+    return `### [${item.id}] ${item.display} — שאלה: ${item.question}\n${names.join("\n") || "(אין מוצרים)"}`;
+  });
+  const out = new Map();
+  if (!blocks.length) return out;
+  const { questions } = await askStructured({
+    system:
+      "לכל פריט תקבל שאלה ורשימת מוצרים שנמצאו בסופר. כתוב 2-6 אפשרויות תשובה קצרות שעונות על השאלה " +
+      "ומבוססות על המוצרים ברשימה (מותג + אחוז שומן/סוג, בלי גודל אריזה אלא אם השאלה עליו). " +
+      "בלי 'לא משנה' (הוא נוסף לבד). בלי כפילויות.",
+    user: blocks.join("\n\n"),
+    schema: ChoicesSchema,
+    config,
+  });
+  for (const q of questions) out.set(q.id, [...new Set(q.choices.map((c) => c.trim().slice(0, 60)).filter(Boolean))].slice(0, 6));
+  return out;
+}
+
 /** Items no store has. */
 export function notFound(ctx, items) {
   return items.filter((i) => !(ctx.picks.get(i.id) || []).length);
