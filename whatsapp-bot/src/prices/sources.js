@@ -318,12 +318,32 @@ const KIND_TEXT = { Stores: /סניפ|store/i, PriceFull: /מחיר.*מלא|pric
  * @param {string} chainId
  * @param {{ branch?: string, kind?: "Stores"|"PriceFull"|"PromoFull" }} opts
  */
+export const laibDebug = []; // what happened on the last requests (printed by check.js)
+
 export async function laibLinks(chainId, { branch, kind } = {}) {
   const cacheKey = `${chainId}|${branch || ""}|${kind || ""}`;
   const hit = laibCache.get(cacheKey);
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.links;
 
   const net = { timeoutMs: 30000, retries: 1 };
+
+  // 1) the files folder itself, in case the server lists it
+  if (chainId) {
+    try {
+      const dir = await httpFetch(`${LAIB}/CompetitionRegulationsFiles/latest/${chainId}/`, {}, net);
+      const text = await dir.text();
+      const links = dir.ok ? fileLinks(text).filter((u) => u.includes(chainId)) : [];
+      laibDebug.push(`dir ${chainId}: HTTP ${dir.status}, ${links.length} files`);
+      if (links.length) {
+        laibCache.set(cacheKey, { at: Date.now(), links });
+        return links;
+      }
+    } catch (err) {
+      laibDebug.push(`dir ${chainId}: ${err.message}`);
+    }
+  }
+
+  // 2) the search form
   const jar = new CookieJar();
   const first = await httpFetch(`${LAIB}/`, {}, net);
   jar.store(first);
@@ -339,6 +359,10 @@ export async function laibLinks(chainId, { branch, kind } = {}) {
     else if (/branch$/.test(n)) {
       const want = branch && sel.options.find((o) => o.value.startsWith(chainId) && parseInt(o.value.slice(-3), 10) === parseInt(branch, 10));
       body.set(sel.name, want ? want.value : "-1");
+    } else if (/filetype$/.test(n) && kind) {
+      const want = { Stores: "storesfull", PriceFull: "pricefull", PromoFull: "promofull" }[kind];
+      const opt = sel.options.find((o) => o.value.toLowerCase() === want) || sel.options.find((o) => KIND_TEXT[kind].test(o.text));
+      if (opt) body.set(sel.name, opt.value);
     } else if (kind && sel.options.some((o) => KIND_TEXT[kind].test(o.text) || KIND_TEXT[kind].test(o.value))) {
       body.set(sel.name, sel.options.find((o) => KIND_TEXT[kind].test(o.text) || KIND_TEXT[kind].test(o.value)).value);
     }
@@ -365,7 +389,14 @@ export async function laibLinks(chainId, { branch, kind } = {}) {
     },
     net
   );
-  const links = fileLinks(await res.text());
+  const page = await res.text();
+  const links = fileLinks(page);
+  const title = (page.match(/<title>([^<]*)/i) || [])[1]?.trim() || "";
+  const err = (page.match(/(?:error|שגיאה|exception)[^<]{0,120}/i) || [])[0] || "";
+  laibDebug.push(
+    `form ${chainId} ${kind || ""}: HTTP ${res.status}, ${page.length} bytes, ${links.length} files, title="${title}"` +
+      `${err ? `, "${err}"` : ""}, sent: ${[...body.keys()].filter((k) => !k.startsWith("__")).map((k) => `${k.split("$").pop()}=${String(body.get(k)).slice(0, 20)}`).join(" ")}`
+  );
   laibCache.set(cacheKey, { at: Date.now(), links });
   return links;
 }

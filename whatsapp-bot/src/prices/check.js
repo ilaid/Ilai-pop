@@ -1,7 +1,7 @@
 // Checks which chains' price files can be reached from this computer.
 //   node src/prices/check.js            all chains
 //   node src/prices/check.js באר שבע     also count stores in a city
-import { CHAINS, fetchStores, laibLinks, readAspForm } from "./sources.js";
+import { CHAINS, fetchStores, laibLinks, readAspForm, laibDebug } from "./sources.js";
 import { findStoresInCity } from "./catalog.js";
 
 const city = process.argv.slice(2).join(" ");
@@ -28,6 +28,8 @@ try {
     const links = await laibLinks(chain.chainId, { kind: "Stores" });
     console.log(`  ${chain.name}: ${links.length} קבצים. ${links.slice(0, 2).map((u) => u.split("/").pop()).join(", ")}`);
   }
+  console.log("\nlaibcatalog debug:");
+  for (const line of laibDebug) console.log("  " + line);
 } catch (err) {
   console.log(`\nlaibcatalog: ${err.message}`);
 }
