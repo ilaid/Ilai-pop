@@ -397,6 +397,13 @@ export async function laibLinks(chainId, { branch, kind } = {}) {
     `form ${chainId} ${kind || ""}: HTTP ${res.status}, ${page.length} bytes, ${links.length} files, title="${title}"` +
       `${err ? `, "${err}"` : ""}, sent: ${[...body.keys()].filter((k) => !k.startsWith("__")).map((k) => `${k.split("$").pop()}=${String(body.get(k)).slice(0, 20)}`).join(" ")}`
   );
+  if (!links.length) {
+    // show where the chain's files appear in the page, to learn the format
+    const clean = page.replace(/<option[^>]*>[^<]*/gi, "").replace(/<input[^>]*__VIEWSTATE[^>]*>/gi, "");
+    const hits = [...clean.matchAll(new RegExp(`(Full|Price|Promo|Stores)[^<>"']{0,5}${chainId}`, "gi"))].slice(0, 2);
+    for (const h of hits) laibDebug.push("   ...." + clean.slice(Math.max(0, h.index - 250), h.index + 150).replace(/\s+/g, " "));
+    if (!hits.length) laibDebug.push("   (no file names of this chain in the page)");
+  }
   laibCache.set(cacheKey, { at: Date.now(), links });
   return links;
 }
