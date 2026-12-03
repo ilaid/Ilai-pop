@@ -310,8 +310,6 @@ function fileLinks(html) {
   return [...links];
 }
 
-const KIND_TEXT = { Stores: /סניפ|store/i, PriceFull: /מחיר.*מלא|pricefull|price\s*full/i, PromoFull: /מבצע.*מלא|promofull|promo\s*full/i };
-
 /**
  * File links for a chain on laibcatalog.co.il. The site is an ASP.NET form:
  * choose the chain (and branch / file type when possible) and submit.
@@ -326,58 +324,64 @@ export async function laibLinks(chainId, { branch, kind } = {}) {
   if (hit && Date.now() - hit.at < 20 * 60 * 1000) return hit.links;
 
   const net = { timeoutMs: 30000, retries: 1 };
-
-  // 1) the files folder itself, in case the server lists it
-  if (chainId) {
-    try {
-      const dir = await httpFetch(`${LAIB}/CompetitionRegulationsFiles/latest/${chainId}/`, {}, net);
-      const text = await dir.text();
-      const links = dir.ok ? fileLinks(text).filter((u) => u.includes(chainId)) : [];
-      laibDebug.push(`dir ${chainId}: HTTP ${dir.status}, ${links.length} files`);
-      if (links.length) {
-        laibCache.set(cacheKey, { at: Date.now(), links });
-        return links;
-      }
-    } catch (err) {
-      laibDebug.push(`dir ${chainId}: ${err.message}`);
-    }
-  }
-
-  // 2) the search form
   const jar = new CookieJar();
   const first = await httpFetch(`${LAIB}/`, {}, net);
   jar.store(first);
   const html = await first.text();
   if (!chainId) return fileLinks(html);
-
   const form = readAspForm(html);
+
+  // Files are listed per date; a chain doesn't publish every file type every day
+  // (stores files can be weeks old), so go back day by day until something shows up.
+  const want = kind ? KIND_VALUE[kind] : "all";
+  const days = kind === "Stores" ? 30 : 4;
+  const tries = [];
+  for (let d = 0; d < days; d++) tries.push({ date: dayString(d), fileType: want });
+  if (want !== "all") tries.splice(1, 0, { date: dayString(0), fileType: "all" });
+
+  let links = [];
+  for (const t of tries) {
+    links = (await laibSearch(form, jar, chainId, { branch, ...t }, net)).filter((u) => u.includes(chainId));
+    if (kind) links = links.filter((u) => new RegExp(kind === "Stores" ? "Stores" : kind, "i").test(u.split("/").pop()));
+    if (links.length) break;
+  }
+  laibDebug.push(`${chainId} ${kind || ""}${branch ? ` branch ${branch}` : ""}: ${links.length} files after ${tries.length} tries max`);
+  laibCache.set(cacheKey, { at: Date.now(), links });
+  return links;
+}
+
+const KIND_VALUE = { Stores: "storesfull", PriceFull: "pricefull", PromoFull: "promofull" };
+
+/** dd/MM/yyyy in Israel, `back` days ago (the site's date format). */
+function dayString(back) {
+  const d = new Date(Date.now() - back * 86400e3);
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Jerusalem", day: "2-digit", month: "2-digit", year: "numeric" })
+      .formatToParts(d)
+      .map((x) => [x.type, x.value])
+  );
+  return `${p.day}/${p.month}/${p.year}`;
+}
+
+/** Submit the search form once and return the file links in the result. */
+async function laibSearch(form, jar, chainId, { branch, fileType, date }, net) {
   const body = new Map(form.fields);
   for (const sel of form.selects) {
     const n = sel.name.toLowerCase();
     if (/\$chain$/.test(n)) body.set(sel.name, chainId);
     else if (/subchain$/.test(n)) body.set(sel.name, "-1");
     else if (/branch$/.test(n)) {
-      const want = branch && sel.options.find((o) => o.value.startsWith(chainId) && parseInt(o.value.slice(-3), 10) === parseInt(branch, 10));
-      body.set(sel.name, want ? want.value : "-1");
-    } else if (/filetype$/.test(n) && kind) {
-      const want = { Stores: "storesfull", PriceFull: "pricefull", PromoFull: "promofull" }[kind];
-      const opt = sel.options.find((o) => o.value.toLowerCase() === want) || sel.options.find((o) => KIND_TEXT[kind].test(o.text));
+      const opt = branch && sel.options.find((o) => o.value.startsWith(chainId) && parseInt(o.value.slice(-3), 10) === parseInt(branch, 10));
+      body.set(sel.name, opt ? opt.value : "-1");
+    } else if (/filetype$/.test(n)) {
+      const opt = sel.options.find((o) => o.value.toLowerCase() === fileType);
       if (opt) body.set(sel.name, opt.value);
-    } else if (kind && sel.options.some((o) => KIND_TEXT[kind].test(o.text) || KIND_TEXT[kind].test(o.value))) {
-      body.set(sel.name, sel.options.find((o) => KIND_TEXT[kind].test(o.text) || KIND_TEXT[kind].test(o.value)).value);
     }
   }
-  // the search button of the main form (not the product search in the header)
-  const btn =
-    form.buttons.find((b) => /MainContent/i.test(b.name) && /search|btn|חפש/i.test(b.name + b.value)) ||
-    form.buttons.find((b) => /MainContent/i.test(b.name));
-  if (btn) {
-    if (btn.type === "image") {
-      body.set(`${btn.name}.x`, "10");
-      body.set(`${btn.name}.y`, "10");
-    } else body.set(btn.name, btn.value);
-  }
-  body.set("__EVENTTARGET", btn ? "" : [...body.keys()].find((k) => /\$chain$/i.test(k)) || "");
+  for (const k of body.keys()) if (/txtDate$/i.test(k) && date) body.set(k, date);
+  const btn = form.buttons.find((b) => /MainContent/i.test(b.name) && /search/i.test(b.name)) || form.buttons.find((b) => /MainContent/i.test(b.name));
+  if (btn) body.set(btn.name, btn.value);
+  body.set("__EVENTTARGET", "");
   body.set("__EVENTARGUMENT", "");
 
   const res = await httpFetch(
@@ -389,97 +393,17 @@ export async function laibLinks(chainId, { branch, kind } = {}) {
     },
     net
   );
+  jar.store(res);
   const page = await res.text();
-  const links = fileLinks(page);
-  const title = (page.match(/<title>([^<]*)/i) || [])[1]?.trim() || "";
-  const err = (page.match(/(?:error|שגיאה|exception)[^<]{0,120}/i) || [])[0] || "";
-  laibDebug.push(
-    `form ${chainId} ${kind || ""}: HTTP ${res.status}, ${page.length} bytes, ${links.length} files, title="${title}"` +
-      `${err ? `, "${err}"` : ""}, sent: ${[...body.keys()].filter((k) => !k.startsWith("__")).map((k) => `${k.split("$").pop()}=${String(body.get(k)).slice(0, 20)}`).join(" ")}`
-  );
-  if (!links.length) {
-    // show where the chain's files appear in the page, to learn the format
-    const clean = page.replace(/<option[^>]*>[^<]*/gi, "").replace(/<input[^>]*__VIEWSTATE[^>]*>/gi, "");
-    const hits = [...clean.matchAll(new RegExp(`(Full|Price|Promo|Stores)[^<>"']{0,5}${chainId}`, "gi"))].slice(0, 2);
-    for (const h of hits) laibDebug.push("   ...." + clean.slice(Math.max(0, h.index - 250), h.index + 150).replace(/\s+/g, " "));
-    if (!hits.length) laibDebug.push("   (no file names of this chain in the page)");
+  const links = new Set(fileLinks(page));
+  // file names shown as plain text: build the usual download path
+  for (const m of page.matchAll(LAIB_FILE)) {
+    if (m[0].includes(chainId)) links.add(`${LAIB}/CompetitionRegulationsFiles/latest/${chainId}/${m[0]}`);
   }
-  if (!links.length && chainId) {
-    // 3) the site may need JavaScript: use a real (headless) browser
-    try {
-      const viaBrowser = await laibLinksBrowser(chainId, { branch, kind });
-      laibCache.set(cacheKey, { at: Date.now(), links: viaBrowser });
-      return viaBrowser;
-    } catch (err) {
-      laibDebug.push(`browser ${chainId}: ${err.message}`);
-    }
-  }
-  laibCache.set(cacheKey, { at: Date.now(), links });
-  return links;
+  return [...links];
 }
 
 const LAIB_FILE = /(?:PriceFull|PromoFull|StoresFull|Stores|Price|Promo)\d{13}-[\w-]+?\.(?:xml\.gz|gz|xml|zip)/gi;
-const KIND_VALUE = { Stores: "storesfull", PriceFull: "pricefull", PromoFull: "promofull" };
-
-async function laibLinksBrowser(chainId, { branch, kind } = {}) {
-  const { default: puppeteer } = await import("puppeteer");
-  const MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-  const fs = await import("node:fs");
-  const executablePath = process.env.CHROME_PATH || (fs.existsSync(MAC_CHROME) ? MAC_CHROME : undefined);
-  const browser = await puppeteer.launch({ headless: true, executablePath, args: ["--no-sandbox", "--disable-setuid-sandbox"] });
-  try {
-    const page = await browser.newPage();
-    await page.goto(`${LAIB}/`, { waitUntil: "networkidle2", timeout: 60000 });
-
-    const choose = async (suffix, pickValue) => {
-      const sel = `select[name$="${suffix}"]`;
-      if (!(await page.$(sel))) return false;
-      const values = await page.$$eval(`${sel} option`, (os) => os.map((o) => o.value));
-      const value = values.find(pickValue);
-      if (!value) return false;
-      await Promise.all([
-        page.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(() => {}),
-        page.select(sel, value),
-      ]);
-      return true;
-    };
-    await choose("$chain", (v) => v === chainId);
-    if (branch) await choose("$branch", (v) => v.startsWith(chainId) && parseInt(v.slice(-3), 10) === parseInt(branch, 10));
-    if (kind) await choose("$fileType", (v) => v.toLowerCase() === KIND_VALUE[kind]);
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: "networkidle2", timeout: 30000 }).catch(() => {}),
-      page.click('input[name$="$btnSearch"]'),
-    ]);
-    await new Promise((r) => setTimeout(r, 2000));
-
-    const { attrs, text } = await page.evaluate(() => {
-      const attrs = [];
-      document.querySelectorAll("a, [onclick], [href]").forEach((el) => {
-        attrs.push(el.getAttribute("href") || "", el.getAttribute("onclick") || "");
-      });
-      return { attrs, text: document.body.innerText };
-    });
-    const links = new Set();
-    for (const a of attrs) {
-      if (/\.(xml|gz|zip)/i.test(a) && !/^javascript:/i.test(a)) {
-        try {
-          links.add(new URL(a.replace(/\\/g, "/"), `${LAIB}/`).href);
-        } catch {
-          // not a url
-        }
-      }
-    }
-    // file names shown as text (downloaded through a button): build the usual path
-    for (const m of [...attrs.join(" ").matchAll(LAIB_FILE), ...text.matchAll(LAIB_FILE)]) {
-      if (m[0].includes(chainId)) links.add(`${LAIB}/CompetitionRegulationsFiles/latest/${chainId}/${m[0]}`);
-    }
-    const list = [...links].filter((u) => u.includes(chainId));
-    laibDebug.push(`browser ${chainId} ${kind || ""}: ${list.length} files${list.length ? "" : `; page text: ${text.replace(/\s+/g, " ").slice(0, 300)}`}`);
-    return list;
-  } finally {
-    await browser.close();
-  }
-}
 
 /** "PriceFull7290661400001-001-005-20261203-0900.xml.gz" -> { chainId, store, stamp } */
 function parseFileName(url) {
