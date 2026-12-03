@@ -404,8 +404,81 @@ export async function laibLinks(chainId, { branch, kind } = {}) {
     for (const h of hits) laibDebug.push("   ...." + clean.slice(Math.max(0, h.index - 250), h.index + 150).replace(/\s+/g, " "));
     if (!hits.length) laibDebug.push("   (no file names of this chain in the page)");
   }
+  if (!links.length && chainId) {
+    // 3) the site may need JavaScript: use a real (headless) browser
+    try {
+      const viaBrowser = await laibLinksBrowser(chainId, { branch, kind });
+      laibCache.set(cacheKey, { at: Date.now(), links: viaBrowser });
+      return viaBrowser;
+    } catch (err) {
+      laibDebug.push(`browser ${chainId}: ${err.message}`);
+    }
+  }
   laibCache.set(cacheKey, { at: Date.now(), links });
   return links;
+}
+
+const LAIB_FILE = /(?:PriceFull|PromoFull|StoresFull|Stores|Price|Promo)\d{13}-[\w-]+?\.(?:xml\.gz|gz|xml|zip)/gi;
+const KIND_VALUE = { Stores: "storesfull", PriceFull: "pricefull", PromoFull: "promofull" };
+
+async function laibLinksBrowser(chainId, { branch, kind } = {}) {
+  const { default: puppeteer } = await import("puppeteer");
+  const MAC_CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+  const fs = await import("node:fs");
+  const executablePath = process.env.CHROME_PATH || (fs.existsSync(MAC_CHROME) ? MAC_CHROME : undefined);
+  const browser = await puppeteer.launch({ headless: true, executablePath, args: ["--no-sandbox", "--disable-setuid-sandbox"] });
+  try {
+    const page = await browser.newPage();
+    await page.goto(`${LAIB}/`, { waitUntil: "networkidle2", timeout: 60000 });
+
+    const choose = async (suffix, pickValue) => {
+      const sel = `select[name$="${suffix}"]`;
+      if (!(await page.$(sel))) return false;
+      const values = await page.$$eval(`${sel} option`, (os) => os.map((o) => o.value));
+      const value = values.find(pickValue);
+      if (!value) return false;
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: "networkidle2", timeout: 15000 }).catch(() => {}),
+        page.select(sel, value),
+      ]);
+      return true;
+    };
+    await choose("$chain", (v) => v === chainId);
+    if (branch) await choose("$branch", (v) => v.startsWith(chainId) && parseInt(v.slice(-3), 10) === parseInt(branch, 10));
+    if (kind) await choose("$fileType", (v) => v.toLowerCase() === KIND_VALUE[kind]);
+    await Promise.all([
+      page.waitForNavigation({ waitUntil: "networkidle2", timeout: 30000 }).catch(() => {}),
+      page.click('input[name$="$btnSearch"]'),
+    ]);
+    await new Promise((r) => setTimeout(r, 2000));
+
+    const { attrs, text } = await page.evaluate(() => {
+      const attrs = [];
+      document.querySelectorAll("a, [onclick], [href]").forEach((el) => {
+        attrs.push(el.getAttribute("href") || "", el.getAttribute("onclick") || "");
+      });
+      return { attrs, text: document.body.innerText };
+    });
+    const links = new Set();
+    for (const a of attrs) {
+      if (/\.(xml|gz|zip)/i.test(a) && !/^javascript:/i.test(a)) {
+        try {
+          links.add(new URL(a.replace(/\\/g, "/"), `${LAIB}/`).href);
+        } catch {
+          // not a url
+        }
+      }
+    }
+    // file names shown as text (downloaded through a button): build the usual path
+    for (const m of [...attrs.join(" ").matchAll(LAIB_FILE), ...text.matchAll(LAIB_FILE)]) {
+      if (m[0].includes(chainId)) links.add(`${LAIB}/CompetitionRegulationsFiles/latest/${chainId}/${m[0]}`);
+    }
+    const list = [...links].filter((u) => u.includes(chainId));
+    laibDebug.push(`browser ${chainId} ${kind || ""}: ${list.length} files${list.length ? "" : `; page text: ${text.replace(/\s+/g, " ").slice(0, 300)}`}`);
+    return list;
+  } finally {
+    await browser.close();
+  }
 }
 
 /** "PriceFull7290661400001-001-005-20261203-0900.xml.gz" -> { chainId, store, stamp } */
