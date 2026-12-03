@@ -3,7 +3,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
-import { CHAINS, chainByKey, fetchStores, fetchPriceFull } from "./sources.js";
+import { CHAINS, chainByKey, fetchStores, fetchPriceFull, fetchPromoFull } from "./sources.js";
 
 const require = createRequire(import.meta.url);
 // CBS locality codes -> names. Data from data.gov.il ("citiesandsettelments"),
@@ -105,16 +105,29 @@ export async function storeItems(store) {
   );
 }
 
-/** Load several stores; returns [{ store, items }] and errors for the ones that failed. */
+/** Promotions of one store: { code: [[minQty, kind, value, club, desc], ...] }. Never throws. */
+export async function storePromos(store) {
+  const chain = chainByKey(store.chain);
+  try {
+    return await cached(`promos-${store.chain}-${store.storeId}-${today()}.json`, 1, () => fetchPromoFull(chain, store.storeId));
+  } catch (err) {
+    console.error(`לא הצלחתי להוריד מבצעים (${store.chainName} ${store.name}):`, err.message);
+    return {};
+  }
+}
+
+/** Load several stores; returns [{ store, items, promos }] and errors for the ones that failed. */
 export async function loadStores(stores) {
   const out = [];
   const errors = [];
   // a few at a time, to be gentle with the chains' servers
   for (let i = 0; i < stores.length; i += 3) {
     const batch = stores.slice(i, i + 3);
-    const res = await Promise.allSettled(batch.map((s) => storeItems(s)));
+    const res = await Promise.allSettled(
+      batch.map(async (s) => ({ items: await storeItems(s), promos: await storePromos(s) }))
+    );
     res.forEach((r, j) => {
-      if (r.status === "fulfilled") out.push({ store: batch[j], items: r.value });
+      if (r.status === "fulfilled") out.push({ store: batch[j], ...r.value });
       else errors.push(`${batch[j].chainName} ${batch[j].name}: ${r.reason?.message || r.reason}`);
     });
   }

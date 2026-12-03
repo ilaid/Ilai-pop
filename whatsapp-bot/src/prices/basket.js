@@ -212,23 +212,47 @@ function kgOf(item) {
   return null;
 }
 
+/**
+ * Price of buying `n` (units, or kg for weighted products) of one product in
+ * one store, with the best promotion that applies.
+ * promos: [[minQty, kind, value, club, desc], ...]; club promos count only if inClub.
+ */
+function priceWithPromos(regular, n, promos, inClub) {
+  let best = { total: regular * n, promo: null };
+  let tip = null;
+  for (const [minQty, kind, value, club, desc] of promos || []) {
+    if (club === 1 && !inClub) continue;
+    const unit = kind === "unit" ? value : regular * (1 - value / 100);
+    if (!(unit < regular) || unit < regular * 0.1) continue; // no saving, or a data error
+    if (n + 1e-9 < minQty) {
+      // e.g. "2 for 12" when only 1 is on the list
+      if (!tip || unit < tip.unit) tip = { unit, desc, minQty };
+      continue;
+    }
+    const sets = kind === "unit" && minQty > 1 ? Math.floor(n / minQty) * minQty : n;
+    const total = sets * unit + (n - sets) * regular;
+    if (total < best.total - 1e-9) best = { total, promo: desc };
+  }
+  return { ...best, tip: best.promo ? null : tip };
+}
+
 /** The cheapest acceptable product of an item in one store. */
-function lineFor(item, codes, pool, storeIdx) {
+function lineFor(item, codes, pool, storeIdx, promos, inClub) {
   let best = null;
   for (const code of codes) {
     const p = pool.get(code);
-    const price = p?.prices.get(storeIdx);
-    if (price == null) continue;
-    let total, perKg = false;
+    const regular = p?.prices.get(storeIdx);
+    if (regular == null) continue;
+    let n, perKg = false;
     if (p.weighted) {
       const kg = kgOf(item);
-      total = price * (kg ?? 1);
+      n = kg ?? 1;
       perKg = kg == null;
     } else {
-      const n = item.unit === "יחידה" || item.unit == null ? item.quantity || 1 : 1;
-      total = price * n;
+      n = item.unit === "יחידה" || item.unit == null ? item.quantity || 1 : 1;
     }
-    if (!best || total < best.total) best = { product: p, price, total, perKg };
+    const { total, promo, tip } = priceWithPromos(regular, n, promos?.[code], inClub);
+    if (!best || total < best.total) best = { product: p, price: total / n, regular, n, total, perKg, promo, tip };
   }
   return best;
 }
@@ -238,22 +262,15 @@ function median(nums) {
   return s.length ? s[Math.floor(s.length / 2)] : 0;
 }
 
-/**
- * Compare the basket across stores.
- * @returns {Promise<{ ranking, items, picks, errors, storeCount }>}
- */
-export async function compareBasket(items, stores, config) {
-  const { loaded, errors } = await loadStores(stores);
-  if (!loaded.length) throw new Error("לא הצלחתי להוריד מחירים מאף סניף.\n" + errors.join("\n"));
-
-  const pool = buildPool(loaded);
-  const picks = await pickProducts(items, pool, config);
-
-  const ranking = loaded.map(({ store }, storeIdx) => {
-    const lines = items.map((item) => ({ item, line: lineFor(item, picks.get(item.key) || [], pool, storeIdx) }));
-    return { store, lines, total: lines.reduce((s, l) => s + (l.line?.total || 0), 0) };
+function rankStores(loaded, items, picks, pool, inClub) {
+  const ranking = loaded.map(({ store, promos }, storeIdx) => {
+    const club = inClub(store);
+    const lines = items.map((item) => ({
+      item,
+      line: lineFor(item, picks.get(item.key) || [], pool, storeIdx, promos, club),
+    }));
+    return { store, club, lines, total: lines.reduce((s, l) => s + (l.line?.total || 0), 0) };
   });
-
   // Fair comparison: a missing item counts at its median price elsewhere.
   for (const r of ranking) {
     r.missing = r.lines.filter((l) => !l.line && (picks.get(l.item.key) || []).length);
@@ -264,8 +281,32 @@ export async function compareBasket(items, stores, config) {
         return s + median(others);
       }, 0);
   }
-  ranking.sort((a, b) => a.estimate - b.estimate);
-  return { ranking, items, picks, errors, storeCount: loaded.length };
+  return ranking.sort((a, b) => a.estimate - b.estimate);
+}
+
+/**
+ * Compare the basket across stores.
+ * @param {string[]} clubs  chain keys whose customer club the user is a member of
+ * @returns {Promise<{ ranking, joinTips, items, picks, errors, storeCount }>}
+ */
+export async function compareBasket(items, stores, config, clubs = []) {
+  const { loaded, errors } = await loadStores(stores);
+  if (!loaded.length) throw new Error("לא הצלחתי להוריד מחירים מאף סניף.\n" + errors.join("\n"));
+
+  const pool = buildPool(loaded);
+  const picks = await pickProducts(items, pool, config);
+
+  const member = new Set(clubs);
+  const ranking = rankStores(loaded, items, picks, pool, (s) => member.has(s.chain));
+
+  // Would joining another chain's club make it cheaper than the winner?
+  const withAllClubs = rankStores(loaded, items, picks, pool, () => true);
+  const joinTips = withAllClubs
+    .filter((r) => !member.has(r.store.chain) && r.estimate < ranking[0].estimate - Math.max(5, ranking[0].estimate * 0.03))
+    .slice(0, 2)
+    .map((r) => ({ store: r.store, estimate: r.estimate, saving: ranking[0].estimate - r.estimate }));
+
+  return { ranking, joinTips, items, picks, errors, storeCount: loaded.length };
 }
 
 // ---------------------------------------------------------------------------
@@ -274,14 +315,15 @@ export async function compareBasket(items, stores, config) {
 
 const shekel = (n) => `${n.toFixed(2)} ₪`;
 
-export function formatComparison({ ranking, items, picks, errors, storeCount }) {
+export function formatComparison({ ranking, joinTips = [], items, picks, errors, storeCount }, P = "!") {
   const medals = ["🥇", "🥈", "🥉"];
   const out = [];
   out.push(`🛒 *השוואת סל* — ${items.length} מוצרים, ${storeCount} סניפים\n`);
 
   ranking.slice(0, 3).forEach((r, i) => {
     const miss = r.missing.length ? ` (חסרים ${r.missing.length}, עם כולם בערך ${shekel(r.estimate)})` : "";
-    out.push(`${medals[i]} ${r.store.chainName} ${r.store.name} — *${shekel(r.total)}*${miss}`);
+    const club = r.club ? " 💳" : "";
+    out.push(`${medals[i]} ${r.store.chainName} ${r.store.name}${club} — *${shekel(r.total)}*${miss}`);
   });
   if (ranking.length > 3) {
     const last = ranking[ranking.length - 1];
@@ -290,26 +332,44 @@ export function formatComparison({ ranking, items, picks, errors, storeCount }) 
 
   const best = ranking[0];
   out.push(`\n*הסל ב${best.store.chainName} ${best.store.name}:*`);
+  let saved = 0;
+  const tips = [];
   for (const { item, line } of best.lines) {
     if (!line) continue;
     const qty =
       line.product.weighted && !line.perKg
         ? ` × ${kgOf(item)} ק"ג`
-        : !line.product.weighted && (item.quantity || 1) > 1 && (item.unit === "יחידה" || !item.unit)
-          ? ` × ${item.quantity}`
+        : !line.product.weighted && line.n > 1
+          ? ` × ${line.n}`
           : "";
     const price = line.perKg ? `${shekel(line.price)} לק"ג (לא צוין משקל)` : shekel(line.total);
-    out.push(`• ${line.product.name}${qty} — ${price}`);
+    const promo = line.promo ? ` 🏷️ ${line.promo}` : "";
+    out.push(`• ${line.product.name}${qty} — ${price}${promo}`);
+    if (line.promo) saved += line.regular * line.n - line.total;
+    if (line.tip) tips.push(`${line.product.name}: ${line.tip.desc}`);
   }
+  if (saved > 0.5) out.push(`(חסכת ${shekel(saved)} במבצעים)`);
+  if (tips.length) out.push(`\n💡 מבצעים אם קונים יותר:\n` + tips.map((t) => `• ${t}`).join("\n"));
 
   const notFound = items.filter((i) => !(picks.get(i.key) || []).length).map((i) => i.display);
   if (best.missing.length) out.push(`\n⚠️ אין בסניף הזה: ${best.missing.map((m) => m.item.display).join(", ")}`);
   if (notFound.length) out.push(`⚠️ לא מצאתי בכלל: ${notFound.join(", ")}`);
+
+  for (const t of joinTips) {
+    out.push(
+      `\n💳 אם תצטרף למועדון של ${t.store.chainName}, הסל ב${t.store.name} ייצא בערך ${shekel(t.estimate)} ` +
+        `(זול ב-${shekel(t.saving)}). אם אתה כבר חבר, כתוב: ${P}מועדון ${t.store.chainName}`
+    );
+  }
+
   if (errors.length) out.push(`\n(לא הצלחתי לבדוק: ${errors.map((e) => e.split(":")[0]).join(", ")})`);
   if (best.lines.some((l) => l.line?.perKg)) out.push(`\n(ירקות ופירות בלי משקל נספרו בסכום לפי 1 ק"ג)`);
-  out.push(`\n💡 מחירים רגילים לפי הדיווח של הרשתות, בלי מבצעים וכרטיס מועדון.`);
+  out.push(
+    `\nℹ️ כולל מבצעים שהרשתות מפרסמות${ranking.some((r) => r.club) ? " ומבצעי מועדון (💳)" : ""}. ` +
+      `לא כולל קופונים, מבצעים מעל סכום קנייה, הנחות אשראי ומבצעים באפליקציה.`
+  );
   return out.join("\n");
 }
 
 // for offline tests
-export const _internals = { buildPool, candidatesFor, lineFor, fmtCandidate };
+export const _internals = { buildPool, candidatesFor, lineFor, fmtCandidate, priceWithPromos };

@@ -72,6 +72,53 @@ export function parseItems(xmlText) {
   return out;
 }
 
+/**
+ * Promotions that apply to a normal shopper, keyed by item code:
+ *   { code: [[minQty, kind, value, club, desc], ...] }
+ *   kind "unit": value = price per unit (or per kg) when buying at least minQty
+ *   kind "pct":  value = percent off the regular price
+ *   club 0 = everyone, 1 = the chain's customer club only
+ * Skipped: coupons, gifts, minimum-basket deals, credit-card / voucher deals,
+ * and huge "whole store" promotions.
+ */
+export function parsePromos(xmlText, now = new Date()) {
+  const doc = parseXml(xmlText);
+  const iso = now.toISOString().slice(0, 19);
+  const out = {};
+  for (const p of collectByKey(doc, "PromotionID")) {
+    const start = String(field(p, "PromotionStartDateTime") ?? field(p, "PromotionStartDate") ?? "");
+    const end = String(field(p, "PromotionEndDateTime") ?? field(p, "PromotionEndDate") ?? "");
+    if ((start && start.slice(0, 19) > iso) || (end && end.slice(0, 19) < iso)) continue;
+    if (String(field(p, "AdditionalIsCoupon") ?? "") === "1") continue;
+    const clubText = String(field(p, "ClubID") ?? field(p, "ClubId") ?? "0").trim();
+    let club;
+    if (/^0(\D|$)/.test(clubText) || clubText === "") club = 0;
+    else if (/(^|[^\d])1\s*([-=]|$)/.test(clubText) && !/(^|[^\d])[23]\s*[-=]/.test(clubText)) club = 1;
+    else continue; // credit card / vouchers / other
+    const desc = String(field(p, "PromotionDescription") ?? "").trim();
+
+    for (const g of collectByKey(p, "GroupID").length ? collectByKey(p, "GroupID") : [p]) {
+      if ((num(field(g, "MinPurchaseAmount")) || num(field(g, "MinPurchaseAmnt")) || 0) > 0) continue;
+      const items = collectByKey(g, "ItemCode");
+      if (items.length > 150) continue;
+      for (const it of items) {
+        const rt = String(field(it, "RewardType") ?? field(p, "RewardType") ?? "");
+        const minQty = num(field(it, "MinQty") ?? field(p, "MinQty")) || 1;
+        const rate = num(field(it, "DiscountRate") ?? field(p, "DiscountRate"));
+        const dp = num(field(it, "DiscountedPrice") ?? field(p, "DiscountedPrice"));
+        let promo = null;
+        if ((rt === "1" || rt === "10") && dp > 0) promo = [minQty, "unit", dp / minQty];
+        else if (rt === "3" && dp > 0) promo = [minQty < 1 ? 1 : minQty, "unit", dp];
+        else if (rt === "2" && rate > 0 && rate < 100) promo = [minQty, "pct", rate];
+        if (!promo) continue;
+        const code = String(field(it, "ItemCode")).trim();
+        (out[code] = out[code] || []).push([...promo, club, desc]);
+      }
+    }
+  }
+  return out;
+}
+
 // ---------------------------------------------------------------------------
 // Shufersal
 // ---------------------------------------------------------------------------
@@ -102,6 +149,12 @@ const shufersal = {
     if (!links.length) throw new Error(`אין קובץ מחירים לסניף ${storeId}`);
     links.sort((a, b) => fileStamp(b).localeCompare(fileStamp(a)));
     return parseItems(decodeFile(await fetchBuffer(links[0])));
+  },
+  async promoFull(chain, storeId) {
+    const links = (await shufersalLinks(4, Number(storeId))).filter((u) => /PromoFull/i.test(u));
+    if (!links.length) return {};
+    links.sort((a, b) => fileStamp(b).localeCompare(fileStamp(a)));
+    return parsePromos(decodeFile(await fetchBuffer(links[0])));
   },
 };
 
@@ -167,9 +220,9 @@ async function cerberusDownload(user, fname) {
   return fetchBuffer(`${CERB}/file/d/${encodeURIComponent(fname)}`, { headers: { Cookie: s.jar.header() } });
 }
 
-/** Parse "PriceFull<chain>-<sub>-<store>-<YYYYMMDD>-<HHMM..>" -> { store, stamp } */
+/** Parse "PriceFull<chain>-<sub>-<store>-<YYYYMMDD>-<HHMM..>" (or PromoFull) -> { store, stamp } */
 function parsePriceName(fname) {
-  const m = fname.match(/^PriceFull\d+-(\d+)-(\d+)-(\d{8})-?(\d{4,6})?/i);
+  const m = fname.match(/^(?:PriceFull|PromoFull)\d+-(\d+)-(\d+)-(\d{8})-?(\d{4,6})?/i);
   if (m) return { store: parseInt(m[2], 10), stamp: m[3] + (m[4] || "") };
   return null;
 }
@@ -189,6 +242,15 @@ const cerberus = {
     if (!files.length) throw new Error(`אין קובץ מחירים לסניף ${storeId} (${chain.name})`);
     return parseItems(decodeFile(await cerberusDownload(chain.user, files[0].f)));
   },
+  async promoFull(chain, storeId) {
+    const want = parseInt(storeId, 10);
+    const files = (await cerberusList(chain.user, "PromoFull"))
+      .map((f) => ({ f, p: parsePriceName(f) }))
+      .filter((x) => x.p && x.p.store === want)
+      .sort((a, b) => b.p.stamp.localeCompare(a.p.stamp));
+    if (!files.length) return {};
+    return parsePromos(decodeFile(await cerberusDownload(chain.user, files[0].f)));
+  },
 };
 
 const BY_TYPE = { shufersal, cerberus };
@@ -199,4 +261,8 @@ export function fetchStores(chain) {
 
 export function fetchPriceFull(chain, storeId) {
   return BY_TYPE[chain.type].priceFull(chain, storeId);
+}
+
+export function fetchPromoFull(chain, storeId) {
+  return BY_TYPE[chain.type].promoFull(chain, storeId);
 }

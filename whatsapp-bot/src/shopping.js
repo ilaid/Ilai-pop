@@ -41,7 +41,7 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
       ask: () =>
         `*הגדרת בוט המחירים* 🛒\nאענה על כמה שאלות קצרות כדי להתאים את הבוט אליך.\n` +
         `פשוט כתוב את התשובה כאן (בלי ${P}). לביטול: ${P}בטל\n\n` +
-        `*1. באיזו עיר אתה עושה קניות?*`,
+        `*באיזו עיר אתה עושה קניות?*`,
       async answer(text, w) {
         await sendToMe(`מחפש סניפים ב${text}... (יכול לקחת דקה בפעם הראשונה)`);
         const { stores, errors } = await findStoresInCity(text);
@@ -55,7 +55,7 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
     },
     stores: {
       ask: (w) =>
-        `*2. מצאתי ${w.found.length} סניפים ב${w.city}:*\n` +
+        `*מצאתי ${w.found.length} סניפים ב${w.city}:*\n` +
         w.found.map((s, i) => `${i + 1}. ${s.chainName} - ${s.name}${s.address ? `, ${s.address}` : ""}`).join("\n") +
         `\n\nאילו להשוות? כתוב *הכל*, או מספרים (למשל: 1, 4, 7), או שמות רשתות (למשל: רמי לוי, שופרסל).` +
         `\n(הרשתות קרפור/יינות ביתן, ויקטורי, מחסני השוק וחצי חינם עוד לא נתמכות)`,
@@ -73,9 +73,25 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
         return null;
       },
     },
+    clubs: {
+      ask: (w) => {
+        w.chains = [...new Map(w.stores.map((s) => [s.chain, s.chainName])).entries()];
+        return (
+          `*באילו מהרשתות האלה אתה חבר מועדון?* (כדי לחשב גם מבצעי מועדון)\n` +
+          w.chains.map(([, name], i) => `${i + 1}. ${name}`).join("\n") +
+          `\n\nכתוב מספרים (למשל: 1, 3), *הכל*, או *אף אחת*.`
+        );
+      },
+      async answer(text, w) {
+        w.chains = w.chains || [...new Map(w.stores.map((s) => [s.chain, s.chainName])).entries()];
+        w.clubs = parseClubs(text, w.chains);
+        if (w.clubs === null) return "לא הבנתי. כתוב מספרים מהרשימה, *הכל* או *אף אחת*.";
+        return null;
+      },
+    },
     general: {
       ask: () =>
-        `*3. מה חשוב לך יותר?*\n1. הכי זול (לא אכפת לי מהמותג)\n2. מותגים מוכרים\n\n` +
+        `*מה חשוב לך יותר?*\n1. הכי זול (לא אכפת לי מהמותג)\n2. מותגים מוכרים\n\n` +
         `(על מוצרים כמו חלב וגבינות אשאל אותך פעם אחת מה אתה קונה, ואזכור)`,
       async answer(text, w) {
         if (/^\s*1|זול/.test(text)) w.general = "cheapest";
@@ -86,7 +102,7 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
     },
     group: {
       ask: () =>
-        `*4. איך קוראים לקבוצת הוואטסאפ של רשימת הקניות?*\n(מספיק חלק מהשם. אם אין קבוצה כזאת כתוב *אין*)`,
+        `*איך קוראים לקבוצת הוואטסאפ של רשימת הקניות?*\n(מספיק חלק מהשם. אם אין קבוצה כזאת כתוב *אין*)`,
       async answer(text, w) {
         if (/^(אין|לא|דלג)$/.test(text.trim())) {
           w.group = null;
@@ -101,7 +117,7 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
     },
     schedule: {
       ask: () =>
-        `*5. באיזה יום ושעה לשלוח לך את הרשימה וההשוואה?*\nלמשל: *שישי 09:00* או *חמישי 18:30*. אם לא צריך אוטומטית כתוב *לא*.`,
+        `*באיזה יום ושעה לשלוח לך את הרשימה וההשוואה?*\nלמשל: *שישי 09:00* או *חמישי 18:30*. אם לא צריך אוטומטית כתוב *לא*.`,
       async answer(text, w) {
         if (/^(לא|אין|דלג)$/.test(text.trim())) {
           w.days = null;
@@ -118,7 +134,7 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
     },
     from: {
       ask: (w) =>
-        `*6. מאיזו הודעה מתחילה רשימה חדשה?*\nהבוט ייקח את כל ההודעות מההודעה האחרונה שיש בה המילה הזאת ועד הסוף.` +
+        `*מאיזו הודעה מתחילה רשימה חדשה?*\nהבוט ייקח את כל ההודעות מההודעה האחרונה שיש בה המילה הזאת ועד הסוף.` +
         `\nלמשל: *חדש*. אם רוצים פשוט את כל השבוע האחרון כתוב *שבוע*.` +
         (w.days ? "" : ""),
       async answer(text, w) {
@@ -129,7 +145,18 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
       },
     },
   };
-  const ORDER = ["city", "stores", "general", "group", "schedule", "from"];
+  const ORDER = ["city", "stores", "clubs", "general", "group", "schedule", "from"];
+
+  /** "1, 3" / "הכל" / "אף אחת" / chain names -> chain keys, or null if not understood. */
+  function parseClubs(text, chains) {
+    const t = text.trim();
+    if (/^(אף|אין|לא|כלום)/.test(t)) return [];
+    if (/^(הכל|הכול|כולן|כולם)$/.test(t)) return chains.map(([k]) => k);
+    const nums = (t.match(/\d+/g) || []).map(Number).filter((n) => n >= 1 && n <= chains.length);
+    if (nums.length) return [...new Set(nums.map((n) => chains[n - 1][0]))];
+    const byName = chains.filter(([, name]) => t.split(/[,\n]/).some((x) => x.trim() && name.includes(x.trim()))).map(([k]) => k);
+    return byName.length ? byName : null;
+  }
 
   function wizard() {
     return store.getState().wizard || null;
@@ -172,6 +199,7 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
       p.city = w.city;
       p.stores = w.stores;
       p.general = w.general;
+      p.clubs = w.clubs || [];
       p.prefs = p.prefs || {};
       p.onboardingDone = true;
       p.task = w.group
@@ -245,8 +273,8 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
     store.updateState((s) => delete s.pendingCompare);
     const p = profile();
     await sendToMe(`משווה ${items.length} מוצרים ב-${p.stores.length} סניפים...`);
-    const result = await compareBasket(items, p.stores, config);
-    await sendToMe(formatComparison(result));
+    const result = await compareBasket(items, p.stores, config, p.clubs || []);
+    await sendToMe(formatComparison(result, P));
   }
 
   /** Continue a waiting comparison; unanswered questions become "cheapest". */
@@ -328,6 +356,28 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
         return true;
       }
 
+      case "מועדון":
+      case "club": {
+        const p = profile();
+        if (!p.stores?.length) return sendToMe(`קודם צריך לבחור סניפים: ${P}הגדרות`), true;
+        const chains = [...new Map(p.stores.map((s) => [s.chain, s.chainName])).entries()];
+        if (arg) {
+          const clubs = parseClubs(arg, chains);
+          if (clubs === null) {
+            await sendToMe(`לא מצאתי רשת כזאת. הרשתות שלך: ${chains.map(([, n]) => n).join(", ")}`);
+            return true;
+          }
+          // "!מועדון רמי לוי" adds; "!מועדון אף אחת" clears; "הכל" sets all
+          saveProfile((pp) => (pp.clubs = clubs.length && !/^(הכל|הכול)/.test(arg) ? [...new Set([...(pp.clubs || []), ...clubs])] : clubs));
+        }
+        const now = new Set(profile().clubs || []);
+        await sendToMe(
+          `*חבר מועדון ב:* ${chains.filter(([k]) => now.has(k)).map(([, n]) => n).join(", ") || "אף רשת"}\n\n` +
+            `להוסיף: ${P}מועדון רמי לוי\nלמחוק הכל: ${P}מועדון אף אחת`
+        );
+        return true;
+      }
+
       case "העדפות":
       case "prefs": {
         const prefs = Object.entries(profile().prefs || {});
@@ -372,6 +422,7 @@ export function createShopping({ config, prefix: P, sendToMe, addGroup }) {
       `${P}ענה <תשובות> - לענות על שאלות לפני השוואה\n` +
       `${P}העדפות / ${P}שכח <מוצר> - מה אני זוכר (איזה חלב וכו')\n` +
       `${P}סניפים - אילו סניפים אני משווה\n` +
+      `${P}מועדון - באילו רשתות אתה חבר מועדון\n` +
       `${P}הגדרות - שאלון ההתאמה האישית (עיר, סניפים, קבוצה)`,
   };
 }
