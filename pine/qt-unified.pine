@@ -1522,6 +1522,13 @@ f_run(Eng e) =>
 
 if tfClass != 0
     f_run(eCh)
+    // מסגרת הגרף: הנר נסגר ועובד במנוע — אין עכשיו נר חי. בלי זה הנר שנסגר נכנס
+    // לנר החי הבא, וביטול חי (Fill / PSP) יצא שונה מגרף אחר שבו אותה מסגרת היא לא
+    // מסגרת הגרף.
+    if barstate.isconfirmed and eCh.lastT == time
+        for a = 0 to 3
+            array.set(eCh.rH, a, na)
+            array.set(eCh.rL, a, na)
     f_run(eU1)
     f_run(eU2)
     f_run(eU3)
