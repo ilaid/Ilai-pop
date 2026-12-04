@@ -929,6 +929,13 @@ f_d0(array<float> q) =>
         r := c > o ? 1 : c < o ? -1 : 0
     r
 
+// נכס 3 מול החזקים: עולה כשאחד מהם יורד — או נר בלי צבע (דוג'י) מול נר עם צבע,
+// בכל כיוון (נר בלי צבע מול נר צבוע = PSP). בין נכס 1 ל-2 זה כבר כך (dN != dE).
+f_divY(bool okY, int dY, bool okE, int dE, bool okN, int dN) =>
+    bool up   = okY and dY > 0 and ((okE and dE <= 0) or (okN and dN <= 0))
+    bool doji = okY and dY == 0 and ((okE and dE != 0) or (okN and dN != 0))
+    up or doji
+
 f_canSw(array<float> q) => array.get(q, 1) > array.get(q, 10) or array.get(q, 2) < array.get(q, 11)
 
 // סווינג מגמה: הנר שנסגר עכשיו הוא הגבוה (הנמוך) ביותר מבין הנרות האחרונים —
@@ -1170,7 +1177,7 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
             bool okE = not na(dE)
             bool okY = not na(dY)
             bool divP = okN and okE and dN != dE
-            bool divY = okY and dY > 0 and ((okE and dE < 0) or (okN and dN < 0))
+            bool divY = f_divY(okY, dY, okE, dE, okN, dN)
             bool divW = ymWeak and e.cls >= 6 and okY and dY < 0 and ((okE and dE > 0) or (okN and dN > 0)) and not divP and not divY
             if divP or divY or divW
                 bool ymIn = divY or divW
@@ -1200,7 +1207,7 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
         bool xoE = not na(xE)
         bool xoY = not na(xY)
         bool xP  = xoN and xoE and xN != xE
-        bool xYm = xoY and xY > 0 and ((xoE and xE < 0) or (xoN and xN < 0))
+        bool xYm = f_divY(xoY, xY, xoE, xE, xoN, xN)
         bool xYw = ymWeak and e.cls >= 6 and xoY and xY < 0 and ((xoE and xE > 0) or (xoN and xN > 0)) and not xP and not xYm
         e.pnd  := (xP or xYm or xYw) and (f_canSw(q1) or f_canSw(q2) or ((xYm or xYw) and f_canSw(q3)))
         e.pndP := use4 and xoY and not na(xR) and xY != xR and (f_canSw(q3) or f_canSw(q4))
