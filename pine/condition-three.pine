@@ -1,3 +1,4 @@
+// v1 · 2026-12-08
 //@version=5
 indicator("QT Gaps | Collective + Chart", overlay = true, max_boxes_count = 300, max_labels_count = 300)
 
