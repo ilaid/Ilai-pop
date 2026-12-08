@@ -1,3 +1,4 @@
+// v1 · 2026-12-08
 //@version=5
 indicator("Sav FX - True Opens + Index Table", shorttitle = "True Opens Table", overlay = true, max_lines_count = 100, max_labels_count = 100)
 
