@@ -777,11 +777,21 @@ f_collShown(Gap g) =>
 f_ownShown(OwnGap og) =>
     drawOwn and (og.armed or not ownArm) and (not tgtOnly or og.refId == tgtRef)
 
-// מי חזר לגאפ קולקטיבי — רק מי שנספר: שלישייה שורית 1·2, דובית 1·2·3, זוג 3·4
+// מי חזר לגאפ קולקטיבי — רק מי שנספר: שלישייה שורית 1·2, דובית 1·2·3, זוג 3·4.
+// כל המשתתפים שנספרים חזרו → רק "↩". חלק → "↩NQ ✗ES" (מי חזר, ומי לא).
 f_hitTxt(Gap g) =>
-    bool c = g.hitC and g.kind == 0 and g.dir == -1
-    string s = (g.hitA ? f_slotName(g.kind, 0) : "") + (g.hitA and (g.hitB or c) ? "+" : "") + (g.hitB ? f_slotName(g.kind, 1) : "") + (g.hitB and c ? "+" : "") + (c ? f_slotName(g.kind, 2) : "")
-    g.refId == tgtRef and s != "" ? " ↩ " + s : ""
+    bool eA = not na(g.aTop)
+    bool eB = not na(g.bTop)
+    bool eC = not na(g.cTop) and g.kind == 0 and g.dir == -1
+    bool hA = eA and g.hitA
+    bool hB = eB and g.hitB
+    bool hC = eC and g.hitC
+    string ok = (hA ? f_slotName(g.kind, 0) : "") + (hA and (hB or hC) ? "+" : "") + (hB ? f_slotName(g.kind, 1) : "") + (hB and hC ? "+" : "") + (hC ? f_slotName(g.kind, 2) : "")
+    bool mA = eA and not hA
+    bool mB = eB and not hB
+    bool mC = eC and not hC
+    string no = (mA ? f_slotName(g.kind, 0) : "") + (mA and (mB or mC) ? "+" : "") + (mB ? f_slotName(g.kind, 1) : "") + (mB and mC ? "+" : "") + (mC ? f_slotName(g.kind, 2) : "")
+    g.refId != tgtRef or ok == "" ? "" : no == "" ? " ↩" : " ↩" + ok + " ✗" + no
 
 // ═══════════════════════════════════════════════════════════════════
 // Easy Target — הגאפ הראשון מתת-המחזור הקודם מעל המחיר, והראשון מתחתיו.
