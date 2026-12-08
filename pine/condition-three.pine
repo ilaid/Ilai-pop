@@ -1,3 +1,4 @@
+// v1 · 2026-12-08
 // This Pine Script™ code is subject to the terms of the Mozilla Public License 2.0
 // QT Cycle Candles — מציג את 4 הרבעים (Q1–Q4) של מיכל QT כנרות קטנים בצד הגרף.
 // כל הזמנים לפי America/New_York. יום מסחר מתחיל ב-18:00.
