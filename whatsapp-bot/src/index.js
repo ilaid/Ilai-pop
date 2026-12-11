@@ -9,6 +9,7 @@ import wweb from "whatsapp-web.js";
 import * as store from "./store.js";
 import { askAboutMessages, explainError } from "./ai.js";
 import { createShopping } from "./shopping.js";
+import { cleanupStaleChrome, updateJarvisNote } from "./health.js";
 
 const { Client, LocalAuth, Poll } = wweb;
 
@@ -59,18 +60,100 @@ const shopping = createShopping({
 // ---------------------------------------------------------------------------
 
 client.on("qr", (qr) => {
+  waitingForQr = true;
+  updateJarvisNote(config, "מחכה לסריקת QR (וואטסאפ ← מכשירים מקושרים)");
   console.log("\nסרוק את הקוד עם וואטסאפ: הגדרות ← מכשירים מקושרים ← קישור מכשיר\n");
   qrcode.generate(qr, { small: true });
 });
 
 client.on("authenticated", () => console.log("מחובר לוואטסאפ."));
-client.on("auth_failure", (m) => console.error("החיבור נכשל:", m));
+client.on("auth_failure", (m) => {
+  console.error("החיבור נכשל:", m);
+  restartBot(`החיבור נכשל: ${m}`);
+});
 client.on("disconnected", (reason) => {
   console.error("נותק מוואטסאפ:", reason);
-  process.exit(1); // pm2 will restart it
+  restartBot(reason === "LOGOUT" ? "המכשיר נותק מהטלפון (צריך לסרוק QR מחדש)" : `נותק מוואטסאפ (${reason})`);
+});
+client.on("change_state", (state) => console.log("מצב החיבור:", state));
+
+// --- Self-healing ---------------------------------------------------------
+// The bot restarts itself (pm2 brings it back) when WhatsApp drops: on a
+// "disconnected" event, when the connection stays broken for a few minutes
+// (e.g. after the Mac wakes up), when it never finishes connecting, or when
+// the browser behind it crashes.
+
+const READY_TIMEOUT_MS = 4 * 60 * 1000; // no "ready" within this time -> restart
+const CHECK_EVERY_MS = 60 * 1000;
+const MAX_BAD_CHECKS = 3; // ~3 minutes of a broken connection -> restart
+let isReady = false;
+let waitingForQr = false;
+let restarting = false;
+let badChecks = 0;
+
+async function restartBot(reason) {
+  if (restarting) return;
+  restarting = true;
+  console.error(`מפעיל את הבוט מחדש: ${reason}`);
+  updateJarvisNote(config, `מתחבר מחדש אחרי ניתוק: ${reason}`);
+  try {
+    store.updateState((s) => {
+      s.lastRestart = { reason, at: Date.now() };
+    });
+  } catch {
+    // ignore
+  }
+  try {
+    await Promise.race([client.destroy(), new Promise((r) => setTimeout(r, 10000))]);
+  } catch {
+    // the browser may already be gone
+  }
+  cleanupStaleChrome();
+  process.exit(1); // pm2 starts wa-bot again
+}
+
+setTimeout(() => {
+  if (!isReady && !waitingForQr) restartBot("החיבור לא הושלם תוך 4 דקות");
+}, READY_TIMEOUT_MS).unref();
+
+let lastTick = Date.now();
+setInterval(async () => {
+  const slept = Date.now() - lastTick > 5 * CHECK_EVERY_MS; // the Mac was asleep
+  lastTick = Date.now();
+  if (!isReady || restarting) return;
+  if (slept) console.log("המחשב התעורר משינה, בודק את החיבור...");
+  let state;
+  try {
+    state = await Promise.race([
+      client.getState(),
+      new Promise((_, rej) => setTimeout(() => rej(new Error("אין תגובה מהדפדפן")), 20000)),
+    ]);
+  } catch (err) {
+    state = `שגיאה: ${err.message}`;
+  }
+  if (state === "CONNECTED") {
+    if (badChecks) console.log("החיבור חזר.");
+    badChecks = 0;
+    updateJarvisNote(config, "מחובר ✅");
+    return;
+  }
+  badChecks++;
+  console.error(`החיבור לא תקין (${state}), בדיקה ${badChecks}/${MAX_BAD_CHECKS}`);
+  updateJarvisNote(config, `החיבור לא תקין (${state})`);
+  if (badChecks >= MAX_BAD_CHECKS) restartBot(`החיבור לא תקין כמה דקות (${state})`);
+}, CHECK_EVERY_MS);
+
+const FATAL_BROWSER = /Session closed|Target closed|Protocol error|detached Frame|Execution context was destroyed|Navigating frame was detached|browser has disconnected/i;
+process.on("unhandledRejection", (err) => {
+  console.error("שגיאה לא מטופלת:", err);
+  if (FATAL_BROWSER.test(String(err?.message || err))) restartBot("הדפדפן של וואטסאפ קרס");
 });
 
 client.on("ready", async () => {
+  isReady = true;
+  waitingForQr = false;
+  badChecks = 0;
+  updateJarvisNote(config, "מחובר ✅");
   myId = client.info.wid._serialized;
   myIds.add(myId);
   try {
@@ -84,8 +167,11 @@ client.on("ready", async () => {
   store.pruneOlderThan(config.keepDays ?? 30);
   const groups = store.watchedGroups();
   console.log(`הבוט פועל. קבוצות במעקב: ${groups.length ? groups.map((g) => g.name).join(", ") : "אין עדיין"}`);
+  const lastRestart = store.getState().lastRestart;
+  if (lastRestart) store.updateState((s) => delete s.lastRestart);
   await sendToMe(
     `הבוט פועל ✅\n` +
+      (lastRestart ? `(חזרתי לבד אחרי ניתוק: ${lastRestart.reason})\n` : "") +
       (groups.length
         ? `קבוצות במעקב: ${groups.map((g) => g.name).join(", ")}`
         : `עוד אין קבוצות במעקב. כתוב כאן ${P}הוסף <שם הקבוצה>`) +
@@ -228,9 +314,10 @@ ${P}סכם - סיכום מאז הסיכום הקודם (או 24 השעות הא�
 ${P}סכם היום / ${P}סכם 3 שעות / ${P}סכם 2 ימים / ${P}סכם 100 הודעות / ${P}סכם הכל
 ${P}סכם 5 שעות רק מה שקשור לטיול - אפשר להוסיף הוראה משלך אחרי הטווח
 ${P}סכם מאז חדש תעשה רשימה לפי קטגוריות - מההודעה האחרונה שיש בה "חדש" ועד הסוף
+${P}סכם מאז 02.12 / ${P}סכם מאז אתמול / ${P}סכם מאז שישי - מתאריך או מיום מסוים
 
 ${P}משימות - המשימות הקבועות (למשל רשימת קניות כל שישי)
-${P}משימה <שם> - להריץ משימה קבועה עכשיו
+${P}משימה <שם> - להריץ משימה קבועה עכשיו (אפשר להוסיף: מאז 02.12)
 
 ${P}שאל <שאלה> - שאלה על מה שנכתב, למשל: ${P}שאל מה החליטו לגבי שישי?
 ${P}<כל הוראה אחרת> - למשל: ${P}תכין רשימה של כל מי שאמר שהוא מגיע
@@ -291,9 +378,18 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
     case "משימה":
     case "task": {
       const tasks = scheduledTasks();
-      const t = tasks.find((x) => x.name === arg) || tasks.find((x) => arg && x.name.includes(arg));
+      // "!משימה רשימת קניות מאז 02.12": the text after the task name can set where to start
+      const t =
+        tasks.find((x) => x.name === arg) ||
+        tasks.filter((x) => arg.startsWith(x.name)).sort((a, b) => b.name.length - a.name.length)[0] ||
+        tasks.find((x) => arg && x.name.includes(arg));
       if (!t) return reply(`לא מצאתי משימה כזאת. לרשימה: ${P}משימות`, chatId, isGroup);
-      return runTask(t);
+      const rest = arg.startsWith(t.name) ? arg.slice(t.name.length).trim() : "";
+      const override = rest ? parseRange(rest) : null;
+      if (rest && !override) {
+        return reply(`לא הבנתי מאיפה להתחיל. למשל: ${P}משימה ${t.name} מאז 02.12  (או: מאז אתמול / מאז שישי / 7 ימים)`, chatId, isGroup);
+      }
+      return runTask(t, { range: override });
     }
 
     case "שאל":
@@ -304,6 +400,15 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
     default:
       // Anything else is treated as a free-form instruction about the group.
       if (!text) return reply(HELP, chatId, isGroup);
+      {
+        // "!תעשה רשימה מ-02.12": a request with a start point works on those messages only
+        const r = parseRange(text);
+        if (r && r.rest && r.lastN === undefined) {
+          const group = targetGroup(isGroup, chatId);
+          if (!group) return reply(noGroupText(), chatId, isGroup);
+          return runSummary(group, r, { instruction: r.rest, title: "" }, chatId, isGroup);
+        }
+      }
       return cmdAsk(text, { isGroup, chatId });
   }
 }
@@ -402,6 +507,8 @@ function targetGroup(isGroup, chatId) {
 function parseRange(arg) {
   const s = arg.trim();
   let m;
+  const dated = parseDateStart(s);
+  if (dated) return dated;
   if ((m = s.match(/^(מאז|from)\s+(?:"([^"]+)"|'([^']+)'|(\S+))\s*(.*)$/i))) {
     const word = m[2] || m[3] || m[4];
     return { fromWord: word, label: `מההודעה האחרונה עם "${word}"`, rest: m[5] };
@@ -427,7 +534,96 @@ function parseRange(arg) {
   if ((m = s.match(/^(\d+)\s*(הודעות|הודעה|m)?(?=\s|$)\s*(.*)$/i))) {
     return { lastN: Number(m[1]), label: `${m[1]} ההודעות האחרונות`, rest: m[3] };
   }
+  // a date somewhere inside a free-text request: "תעשה רשימה מ-02.12"
+  const inside = s.match(/(^|\s)((?:מאז|מתאריך|מ|from)\s*-?\s*(?:ה-?)?\d{1,2}[./]\d{1,2}(?:[./]\d{2,4})?)(?=\s|$|[,.!?])/i);
+  if (inside) {
+    const r = parseDateStart(inside[2]);
+    if (r) return { ...r, rest: (s.slice(0, inside.index) + " " + s.slice(inside.index + inside[0].length)).trim() };
+  }
   return null;
+}
+
+const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
+
+/** "מאז 02.12", "מ-2/12/26 18:00", "מאז אתמול", "מאז שישי" -> { sinceTs, label, rest } */
+function parseDateStart(s) {
+  let m;
+  const pre = "(?:(?:מאז|מתאריך|מ|from)\\s*-?\\s*(?:ה-?)?)";
+  if ((m = s.match(new RegExp(`^${pre}?(\\d{1,2})[./](\\d{1,2})(?:[./](\\d{2,4}))?(?:\\s+(?:ב-?|בשעה\\s+)?(\\d{1,2}):(\\d{2}))?(?=\\s|$)\\s*(.*)$`, "i")))) {
+    const day = Number(m[1]);
+    const month = Number(m[2]);
+    if (day < 1 || day > 31 || month < 1 || month > 12) return null;
+    const now = localParts(new Date());
+    let year = m[3] ? Number(m[3].length === 2 ? `20${m[3]}` : m[3]) : now.year;
+    const h = m[4] ? Number(m[4]) : 0;
+    const min = m[5] ? Number(m[5]) : 0;
+    let ts = zonedTs(year, month, day, h, min);
+    if (!m[3] && ts > Date.now()) ts = zonedTs(--year, month, day, h, min); // "02.12" in January = last year
+    const label = `מ-${String(day).padStart(2, "0")}.${String(month).padStart(2, "0")}` + (m[4] ? ` ${m[4]}:${m[5]}` : "");
+    return { sinceTs: ts, label, rest: m[6] };
+  }
+  if ((m = s.match(/^(?:מאז\s+|מ-?)אתמול(?=\s|$)\s*(.*)$/i))) {
+    return { sinceTs: startOfTodayTs() - 86400e3, label: "מאתמול", rest: m[1] };
+  }
+  if ((m = s.match(new RegExp(`^מאז\\s+(?:יום\\s+)?(${DAY_NAMES.join("|")})(?=\\s|$)\\s*(.*)$`)))) {
+    const today = localParts(new Date()).weekday;
+    const back = (today - DAY_NAMES.indexOf(m[1]) + 7) % 7 || 7; // the last one before today
+    return { sinceTs: startOfTodayTs() - back * 86400e3, label: `מאז יום ${m[1]}`, rest: m[2] };
+  }
+  return null;
+}
+
+/** Year/month/day/weekday of a moment in the configured time zone. */
+function localParts(date) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: config.timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      weekday: "short",
+    })
+      .formatToParts(date)
+      .map((x) => [x.type, x.value])
+  );
+  return {
+    year: Number(p.year),
+    month: Number(p.month),
+    day: Number(p.day),
+    weekday: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday),
+  };
+}
+
+/** Timestamp of a local (config.timeZone) date and time. */
+function zonedTs(year, month, day, hour = 0, minute = 0) {
+  const guess = Date.UTC(year, month - 1, day, hour, minute);
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone: config.timeZone,
+      year: "numeric",
+      month: "numeric",
+      day: "numeric",
+      hour: "numeric",
+      minute: "numeric",
+      hourCycle: "h23",
+    })
+      .formatToParts(new Date(guess))
+      .map((x) => [x.type, x.value])
+  );
+  const asLocal = Date.UTC(Number(p.year), Number(p.month) - 1, Number(p.day), Number(p.hour), Number(p.minute));
+  return guess - (asLocal - guess);
+}
+
+/** "05.12 21:14" */
+function fmtLocal(ts) {
+  return new Intl.DateTimeFormat("he-IL", {
+    timeZone: config.timeZone,
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(new Date(ts));
 }
 
 function startOfTodayTs() {
@@ -453,6 +649,7 @@ function selectMessages(groupId, range) {
   if (range.lastN !== undefined) msgs = msgs.slice(-range.lastN);
   if (range.fromWord) {
     // whole-word match, so "חדש" does not match "חדשה" or "חדשות"
+    // (allowed: a prefix letter like "ב"/"ה" or "#": "#חדש", "החדש" is NOT matched on purpose)
     const esc = range.fromWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}])${esc}($|[^\\p{L}\\p{N}])`, "iu");
     let idx = -1;
@@ -462,11 +659,18 @@ function selectMessages(groupId, range) {
         break;
       }
     }
-    if (idx === -1) {
-      range.notFound = true;
-      return [];
+    if (idx === -1 || (range.notBefore !== undefined && msgs[idx].ts <= range.notBefore)) {
+      // the word is missing, or it is from before the previous list: start after the previous list
+      if (range.notBefore !== undefined) {
+        range.label = `מאז הרשימה הקודמת (לא מצאתי "${range.fromWord}" חדש)`;
+        msgs = msgs.filter((m) => m.ts > range.notBefore);
+      } else {
+        range.notFound = true;
+        return [];
+      }
+    } else {
+      msgs = msgs.slice(idx); // from that message (inclusive) to the end
     }
-    msgs = msgs.slice(idx); // from that message (inclusive) to the end
   }
   const max = config.maxMessagesPerRequest ?? 1500;
   return msgs.slice(-max);
@@ -512,7 +716,12 @@ async function runSummary(group, range, opts, chatId, isGroup) {
     store.updateState((s) => {
       if (s.groups[group.id]) s.groups[group.id].lastSummaryAt = Date.now();
     });
-    await reply(`*${title} ${group.name}* (${range.label}, ${msgs.length} הודעות)\n\n${answer}`, chatId, isGroup);
+    const started = `החל מ-${fmtLocal(msgs[0].ts)}`;
+    await reply(
+      `*${title ? `${title} ` : ""}${group.name}* (${range.label}, ${started}, ${msgs.length} הודעות)\n\n${answer}` + (opts?.footer || ""),
+      chatId,
+      isGroup
+    );
     return answer;
   } catch (err) {
     console.error("שגיאה בסיכום:", err, err.cause);
@@ -610,7 +819,7 @@ function taskIsDueToday(task) {
   return days.includes("כל יום") || days.some((d) => d.replace(/^יום\s*/, "") === localWeekday());
 }
 
-async function runTask(task) {
+async function runTask(task, { range: override, scheduled = false } = {}) {
   const g = store.watchedGroups().find((x) => x.name === task.group) ||
     store.watchedGroups().find((x) => x.name.includes(task.group));
   if (!g) {
@@ -619,17 +828,42 @@ async function runTask(task) {
         `הוסף אותה עם ${P}הוסף ${task.group}`
     );
   }
+  const prev = previousTaskRun(task);
   let range;
-  if (task.from) {
-    range = { fromWord: task.from, label: `מההודעה האחרונה עם "${task.from}"` };
+  if (override) {
+    range = override;
+  } else if (task.from) {
+    // from the last message with the word, but never from before the previous list
+    // (if nobody wrote the word this week, the list starts after the previous one)
+    range = { fromWord: task.from, label: `מההודעה האחרונה עם "${task.from}"`, notBefore: prev ?? undefined };
   } else {
     range = (task.range && parseRange(task.range)) || {
-      sinceTs: g.lastSummaryAt ?? Date.now() - 7 * 86400e3,
-      label: "מאז הפעם הקודמת",
+      sinceTs: prev ?? Date.now() - 7 * 86400e3,
+      label: prev ? "מאז הרשימה הקודמת" : "7 הימים האחרונים",
     };
   }
-  const list = await runSummary(g, range, { instruction: task.instruction, title: task.name }, myId, false);
+  const instruction =
+    (task.instruction || "") + "\nההודעות שקיבלת כבר מתחילות בנקודה הנכונה: השתמש בכולן, גם אם המילה שמסמנת התחלה לא מופיעה.";
+  const footer = `\n\n_התחלה לא נכונה? ${P}משימה ${task.name} מאז 02.12 (או מאז אתמול / מאז שישי)_`;
+  const list = await runSummary(g, range, { instruction, title: task.name, footer }, myId, false);
+  if (scheduled && typeof list === "string") {
+    store.updateState((s) => {
+      s.taskLastRunTs = { ...(s.taskLastRunTs || {}), [task.name]: Date.now() };
+    });
+  }
   if (task.compare && typeof list === "string") await shopping.compareList(list);
+}
+
+/** When the scheduled run of this task last made a list (null if never). */
+function previousTaskRun(task) {
+  const st = store.getState();
+  const ts = st.taskLastRunTs?.[task.name];
+  if (ts) return ts;
+  const day = st.taskLastRun?.[task.name]; // older versions kept only the date
+  if (!day || day === localDateAndTime().date) return null; // today's mark is the run happening now
+  const [y, mo, d] = day.split("-").map(Number);
+  const [h, mi] = (task.time || "09:00").split(":").map(Number);
+  return zonedTs(y, mo, d, h, mi);
 }
 
 setInterval(async () => {
@@ -643,7 +877,7 @@ setInterval(async () => {
       s.taskLastRun = { ...(s.taskLastRun || {}), [task.name]: date };
     });
     try {
-      await runTask(task);
+      await runTask(task, { scheduled: true });
     } catch (err) {
       console.error(`שגיאה במשימה ${task.name}:`, err);
     }
@@ -676,6 +910,7 @@ async function send(to, text) {
 
 process.on("SIGINT", async () => {
   console.log("\nסוגר...");
+  updateJarvisNote(config, "כבוי (נסגר ידנית)");
   try {
     await client.destroy();
   } finally {
@@ -683,4 +918,9 @@ process.on("SIGINT", async () => {
   }
 });
 
-client.initialize();
+updateJarvisNote(config, "מתחבר לוואטסאפ...");
+cleanupStaleChrome();
+client.initialize().catch((err) => {
+  console.error("הפעלת וואטסאפ נכשלה:", err);
+  restartBot(`הפעלת וואטסאפ נכשלה: ${err.message}`);
+});

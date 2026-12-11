@@ -12,7 +12,7 @@ import { readList, readAnswers, suggestChoices, prepareBasket, repick, notFound,
 const ANSWER_TIMEOUT_MS = 3 * 60 * 60 * 1000; // compare anyway after 3 hours without answers
 
 const DEFAULT_LIST_INSTRUCTION =
-  'זו קבוצה של רשימת הקניות של המשפחה. קח את כל מה שנכתב מההודעה עם המילה "{from}" ועד הסוף, ' +
+  "זו קבוצה של רשימת הקניות של המשפחה. קח את כל מה שנכתב בהודעות שלפניך, " +
   "והכן רשימת קניות אחת מסודרת לפי קטגוריות (ירקות ופירות, מוצרי חלב וביצים, בשר ודגים, לחם ומאפים, " +
   "מזווה ושימורים, קפואים, שתייה, ניקיון, היגיינה, שונות). כל פריט בשורה נפרדת עם \"•\". " +
   "אחד כפילויות, שמור כמויות, משקלים, מותגים ואחוזי שומן אם נכתבו, הסר פריטים שמישהו כתב שכבר נקנו " +
@@ -135,12 +135,16 @@ export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup
     },
     from: {
       ask: (w) =>
-        `*מאיזו הודעה מתחילה רשימה חדשה?*\nהבוט ייקח את כל ההודעות מההודעה האחרונה שיש בה המילה הזאת ועד הסוף.` +
-        `\nלמשל: *חדש*. אם רוצים פשוט את כל השבוע האחרון כתוב *שבוע*.` +
+        `*מאיפה מתחילה רשימה חדשה?*\n` +
+        `• מילה (למשל *חדש*): מההודעה האחרונה שיש בה המילה הזאת. אם השבוע לא כתבו אותה, הבוט מתחיל אחרי הרשימה הקודמת.\n` +
+        `• *קודמת*: כל מה שנכתב מאז הרשימה הקודמת, בלי מילה מיוחדת.\n` +
+        `• *שבוע*: 7 הימים האחרונים.` +
         (w.days ? "" : ""),
       async answer(text, w) {
         const word = text.trim().split(/\s+/)[0];
+        w.range = w.from = w.sinceLast = undefined;
         if (/^שבוע/.test(word)) w.range = "7 ימים";
+        else if (/^(קודמ|הקודמ)/.test(word)) w.sinceLast = true;
         else w.from = word;
         return null;
       },
@@ -210,9 +214,9 @@ export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup
             group: w.group,
             days: w.days || ["שישי"],
             time: w.time || "09:00",
-            ...(w.range ? { range: w.range } : { from: w.from || "חדש" }),
+            ...(w.range ? { range: w.range } : w.sinceLast ? {} : { from: w.from || "חדש" }),
             compare: true,
-            instruction: DEFAULT_LIST_INSTRUCTION.replace("{from}", w.from || "חדש"),
+            instruction: DEFAULT_LIST_INSTRUCTION,
           }
         : null;
     });
