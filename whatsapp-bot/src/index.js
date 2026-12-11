@@ -7,7 +7,7 @@ import fs from "node:fs";
 import qrcode from "qrcode-terminal";
 import wweb from "whatsapp-web.js";
 import * as store from "./store.js";
-import { askAboutMessages, explainError } from "./ai.js";
+import { askAboutMessages, explainError, readTimeRange } from "./ai.js";
 import { createShopping } from "./shopping.js";
 import { cleanupStaleChrome, updateJarvisNote } from "./health.js";
 
@@ -385,7 +385,7 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
         tasks.find((x) => arg && x.name.includes(arg));
       if (!t) return reply(`לא מצאתי משימה כזאת. לרשימה: ${P}משימות`, chatId, isGroup);
       const rest = arg.startsWith(t.name) ? arg.slice(t.name.length).trim() : "";
-      const override = rest ? parseRange(rest) : null;
+      const override = rest ? parseRange(rest) || (await understandRange(rest)) : null;
       if (rest && !override) {
         return reply(`לא הבנתי מאיפה להתחיל. למשל: ${P}משימה ${t.name} מאז 02.12  (או: מאז אתמול / מאז שישי / 7 ימים)`, chatId, isGroup);
       }
@@ -401,12 +401,12 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
       // Anything else is treated as a free-form instruction about the group.
       if (!text) return reply(HELP, chatId, isGroup);
       {
-        // "!תעשה רשימה מ-02.12": a request with a start point works on those messages only
-        const r = parseRange(text);
-        if (r && r.rest && r.lastN === undefined) {
+        // "!תעשה רשימה מיום שבת 5.12": a request with a start point works on those messages only
+        const r = await understandRange(text);
+        if (r) {
           const group = targetGroup(isGroup, chatId);
           if (!group) return reply(noGroupText(), chatId, isGroup);
-          return runSummary(group, r, { instruction: r.rest, title: "" }, chatId, isGroup);
+          return runSummary(group, r, { instruction: r.rest || "סכם את ההודעות", title: "" }, chatId, isGroup);
         }
       }
       return cmdAsk(text, { isGroup, chatId });
@@ -543,6 +543,45 @@ function parseRange(arg) {
   return null;
 }
 
+/**
+ * Free-text start point ("מיום שבת האחרון", "מ-5.12 עד יום שני", "מההודעה עם חדש"):
+ * a quick pattern first, then Claude for anything else. Returns a range or null.
+ */
+async function understandRange(text) {
+  const quick = parseRange(text);
+  if (quick && quick.lastN === undefined) return quick;
+  const days = [];
+  const today = startOfTodayTs();
+  for (let i = 0; i < 21; i++) {
+    const ts = today - i * 86400e3 + 12 * 3600e3;
+    const p = localParts(new Date(ts));
+    days.push(
+      `${p.year}-${String(p.month).padStart(2, "0")}-${String(p.day).padStart(2, "0")} יום ${DAY_NAMES[p.weekday]}` +
+        (i === 0 ? " (היום)" : i === 1 ? " (אתמול)" : "")
+    );
+  }
+  let r;
+  try {
+    r = await readTimeRange(text, { calendar: days.join("\n"), now: fmtLocal(Date.now()) }, config);
+  } catch (err) {
+    console.error("לא הצלחתי להבין את הזמן בבקשה:", err.message);
+    return quick;
+  }
+  console.log("טווח מהבקשה:", JSON.stringify(r));
+  if (!r?.hasRange) return quick;
+  if (r.fromWord && !r.start) return { fromWord: r.fromWord, label: `מההודעה האחרונה עם "${r.fromWord}"`, rest: r.task };
+  const toTs = (v) => {
+    const m = v && v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
+    return m ? zonedTs(+m[1], +m[2], +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0) : undefined;
+  };
+  const sinceTs = toTs(r.start);
+  if (sinceTs === undefined) return quick;
+  let untilTs = toTs(r.end);
+  if (untilTs !== undefined && !/\d:\d/.test(r.end)) untilTs += 86400e3 - 1; // "עד 8.12" = until the end of that day
+  const label = `מ-${fmtLocal(sinceTs).split(",")[0]}` + (untilTs !== undefined ? ` עד ${fmtLocal(untilTs).split(",")[0]}` : "");
+  return { sinceTs, ...(untilTs !== undefined ? { untilTs } : {}), label, rest: r.task };
+}
+
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
 
 /** "מאז 02.12", "מ-2/12/26 18:00", "מאז אתמול", "מאז שישי" -> { sinceTs, label, rest } */
@@ -646,12 +685,15 @@ function startOfTodayTs() {
 function selectMessages(groupId, range) {
   let msgs = store.readMessages(groupId);
   if (range.sinceTs !== undefined) msgs = msgs.filter((m) => m.ts > range.sinceTs);
+  if (range.untilTs !== undefined) msgs = msgs.filter((m) => m.ts <= range.untilTs);
   if (range.lastN !== undefined) msgs = msgs.slice(-range.lastN);
   if (range.fromWord) {
     // whole-word match, so "חדש" does not match "חדשה" or "חדשות"
     // (allowed: a prefix letter like "ב"/"ה" or "#": "#חדש", "החדש" is NOT matched on purpose)
     const esc = range.fromWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}])${esc}($|[^\\p{L}\\p{N}])`, "iu");
+    // the last letter may be repeated: "חדשששש" counts as "חדש"
+    const last = range.fromWord.slice(-1).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const wordRe = new RegExp(`(^|[^\\p{L}\\p{N}])${esc}${last}*($|[^\\p{L}\\p{N}])`, "iu");
     let idx = -1;
     for (let i = msgs.length - 1; i >= 0; i--) {
       if (wordRe.test(msgs[i].text)) {
@@ -680,7 +722,7 @@ async function cmdSummary(arg, { isGroup, chatId }) {
   const group = targetGroup(isGroup, chatId);
   if (!group) return reply(noGroupText(), chatId, isGroup);
 
-  let range = parseRange(arg);
+  let range = parseRange(arg) || (arg.trim() ? await understandRange(arg) : null);
   let extra = arg;
   if (range) {
     extra = range.rest;

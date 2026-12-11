@@ -129,3 +129,32 @@ export async function askStructured({ system, user, schema, config, maxTokens = 
   if (!response.parsed_output) throw new Error("Claude החזיר תשובה לא תקינה");
   return response.parsed_output;
 }
+
+/**
+ * Understand the time range inside a free-text request, e.g.
+ * "תעשה רשימה מיום שבת האחרון של כל מה שכתוב 5.12" -> start 2026-12-05 00:00.
+ * `calendar` is a list of recent local dates with weekday names, so the model
+ * does not have to compute dates itself.
+ * Returns { hasRange, start, end, fromWord, task } with "YYYY-MM-DD HH:MM" local times.
+ */
+export async function readTimeRange(text, { calendar, now }, config) {
+  const { z } = await import("zod");
+  const schema = z.object({
+    hasRange: z.boolean().describe("האם הבקשה מגדירה מאיזה זמן או מאיזו הודעה להתחיל"),
+    start: z.string().nullable().describe('תחילת הטווח, בפורמט "YYYY-MM-DD HH:MM" (00:00 אם לא נאמרה שעה)'),
+    end: z.string().nullable().describe('סוף הטווח אם נאמר ("עד ..."), בפורמט "YYYY-MM-DD HH:MM" (23:59 אם לא נאמרה שעה)'),
+    fromWord: z.string().nullable().describe('אם המשתמש ביקש להתחיל מהודעה שיש בה מילה מסוימת (למשל "מאז חדש"), המילה'),
+    task: z.string().describe("מה המשתמש רוצה שייעשה עם ההודעות, בלי חלק הזמן"),
+  });
+  return askStructured({
+    system:
+      "אתה מפענח בקשות לבוט וואטסאפ שעובד על הודעות של קבוצה. חלץ מהבקשה את טווח הזמן של ההודעות. " +
+      'תאריך כמו "5.12" או "5/12" הוא יום 5 בחודש 12. "מיום שבת" / "משבת האחרונה" = תחילת השבת האחרונה שכבר עברה (לפי לוח השנה). ' +
+      '"מאתמול" = תחילת אתמול. "השבוע" = 7 הימים האחרונים. אם נאמר רק תאריך בלי "עד", end הוא null. ' +
+      "אם בבקשה גם יום וגם תאריך, והם תואמים, השתמש בתאריך. אם אין בבקשה שום זמן או נקודת התחלה, hasRange=false.",
+    user: `עכשיו: ${now}\nלוח שנה (הימים האחרונים):\n${calendar}\n\nהבקשה: ${text}`,
+    schema,
+    config,
+    maxTokens: 1000,
+  });
+}
