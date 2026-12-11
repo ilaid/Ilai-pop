@@ -1,4 +1,4 @@
-// v2 · 2026-12-11
+// v3 · 2026-12-11
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -1907,6 +1907,8 @@ var array<label> dLb = array.new_label()
 var array<line>  dLn = array.new_line()
 var array<int>   ssLT = array.new_int()     // תוויות SSMT שכבר צוירו: הנר והצד
 var array<bool>  ssLU = array.new_bool()
+var array<int>   psLT = array.new_int()     // סימוני PSP שכבר צוירו: הנר והצד
+var array<bool>  psLU = array.new_bool()
 
 // גבולות הגאפ על נכס הגרף. na = לנכס הגרף אין רגל בגאפ.
 f_fillBounds(Gap g) =>
@@ -2084,8 +2086,23 @@ f_drawPsp(Eng e, PBrk b, color col0) =>
     string gl  = qN == "" ? gl1 : bear ? qN + "\n" + gl1 : gl1 + "\n" + qN
     // PSP מגמתי — אותו סימון, מדרגה אחת גדול יותר (שינוי עדין)
     string sz  = b.early ? (pspSize == "tiny" ? size.small : pspSize == "small" ? size.normal : pspSize == "normal" ? size.large : size.huge) : pspSize
+    // כמה PSP כבר על אותו נר באותו צד (שלישייה וזוג) — הזה זז הלאה מהנר, לא עליהם
+    int kSt = 0
+    for [i, tt] in psLT
+        if tt == b.born and array.get(psLU, i) == bear
+            kSt += 1
+    array.push(psLT, b.born)
+    array.push(psLU, bear)
+    string pG = ""
+    string pN = ""
+    if kSt > 0
+        for j = 1 to kSt * 2
+            pG += "\n"
+        for j = 1 to kSt * 4
+            pN += "\n"
+    gl := bear ? gl + pG : pG + gl
     // הנכסים שבהם הנר הוא סווינג — כתב קטן, בצד הרחוק מהנר (מעל הסימון ב-▼, מתחתיו ב-▲)
-    string nTx = pspNames and b.sw != "" ? (bear ? b.sw + "\n\n\n" : "\n\n\n" + b.sw) : ""
+    string nTx = pspNames and b.sw != "" ? (bear ? b.sw + "\n\n\n" + pN : "\n\n\n" + pN + b.sw) : ""
     if na(b.mkY)
         array.push(dLb, label.new(b.born, close, gl, xloc = xloc.bar_time, yloc = bear ? yloc.abovebar : yloc.belowbar, style = label.style_none, textcolor = col, size = sz, tooltip = tip))
         if nTx != ""
@@ -2193,6 +2210,8 @@ if barstate.islast
         line.delete(array.pop(dLn))
     array.clear(ssLT)
     array.clear(ssLU)
+    array.clear(psLT)
+    array.clear(psLU)
     if tfClass != 0
         array<Cand> cc = f_cands(eCh)
         int ld = array.get(effD, 0)
