@@ -1,4 +1,4 @@
-// v7 · 2026-12-11
+// v8 · 2026-12-11
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -59,9 +59,8 @@ pspDepth = input.int(5, "כמה PSP לזכור לכל מסגרת", minval = 1, m
 pspBoth  = input.bool(true, "נר שהוא גם סווינג היי וגם סווינג לואו — שני PSP", group = grpPsp, tooltip = "דלוק: נר כזה יוצר שני PSP נפרדים — לעליות (על השפל) ולירידות (על השיא). כל אחד חי ונלקח לבד.\nכבוי (כמו ב-ADI): רק אחד — לפי מספר הנכסים שעשו סווינג בכל צד, ובשוויון לירידות.")
 pspPartSt = input.string("צורה חלולה", "PSP שנכס אחר כבר לקח", options = ["צורה חלולה", "רגיל"], group = grpPsp, tooltip = "PSP שעדיין חי (הנכס של הגרף לא לקח אותו), אבל נכס אחר שבשבירה כבר עבר את הקצה של נר הסווינג אצלו.\nצורה חלולה: ● ← ○, ■ ← □, ◆ ← ◇, ★ ← ☆, ▲ ← △ — באותו צבע ובאותו חוזק של PSP רגיל.")
 pspNames   = input.bool(true, "PSP — כתוב באיזה נכס הנר הוא סווינג", group = grpPsp, tooltip = "כתב קטן ליד הסימון: הנכסים שבהם נר ה-PSP הוא סווינג (ב-PSP מגמתי — שבהם הוא הקצה של הריצה).\nPSP מגמתי (מיידי) מסומן באותה צורה, מדרגה אחת גדול יותר.")
-pspLegN    = input.int(30, "PSP מגמתי — כמה נרות אחורה לחפש את תחילת הרגל", minval = 5, maxval = 60, group = grpPsp)
 pspLegK    = input.float(3.0, "PSP מגמתי — גודל רגל מינימלי (× נר ממוצע)", minval = 0.5, maxval = 20, step = 0.5, group = grpPsp)
-pspEarly   = input.bool(true, "PSP מיידי בסווינג מגמה (ניסוי)", group = grpPsp, tooltip = "PCP שהנר שלו הוא הקצה של רגל גדולה (באחד הנכסים) — הנמוך ביותר מאז השיא האחרון (או הגבוה ביותר מאז השפל האחרון) בנרות האחרונים, והרגל לפחות K פעמים הנר הממוצע. תיקונים באמצע מותרים; גם סוף של תיקון גדול נחשב. נרשם כ-PSP חי כבר בסגירה שלו, מסומן בחץ. אם הנר הבא לוקח את הקצה — מתבטל כרגיל. לא ב-1m.")
+pspEarly   = input.bool(true, "PSP מיידי בסווינג מגמה (ניסוי)", group = grpPsp, tooltip = "PCP שהנר שלו הוא הקצה של רגל גדולה (באחד הנכסים) — הנמוך ביותר מאז השיא הגבוה ביותר (או הגבוה ביותר מאז השפל הנמוך ביותר) מתחילת המיכל הקודם, והרגל לפחות K פעמים הנר הממוצע שלה. בלי ספירת נרות. תיקונים באמצע מותרים; גם סוף של תיקון גדול נחשב. נרשם כ-PSP חי כבר בסגירה שלו, מסומן בחץ. אם הנר הבא לוקח את הקצה — מתבטל כרגיל. לא ב-1m.")
 livePend = input.bool(true, "Fill שנבנית בנר שעוד לא נסגר (בעמודת ה-PCP)", group = grpPsp, tooltip = "בעמודת ה-PCP: ◦▼F2 — Fill שהייתה נרשמת אם הנר היה נסגר עכשיו (חדשה, או עלייה בדרגה). נעלמת אם הנר נסגר בלי שבירה.")
 showPend = input.bool(true, "סמן נר PCP שעוד לא הוכרע", tooltip = "נר שנסגר עם דיברגנס ומחכה לסגירה הבאה כדי לדעת אם הוא סווינג (PSP).\nעל הגרף — נקודה מעל הנר, והיא נעלמת ברגע שהנר כבר לא יכול להיות סווינג.\nבצד — מ-5m ומעלה: ◦PCP והשעה של הנר, בסוף השורה (בצבע הזוג כשזה 3·4).", group = grpPsp)
 colPend  = input.color(color.new(#000000, 0), "צבע PCP ממתין", tooltip = "על ערכת נושא כהה — להחליף ללבן.", group = grpPsp)
@@ -902,14 +901,17 @@ type Eng
     array<float>  rL                  // הנר של המסגרת שעוד לא נסגר
     int           runT       = 0
     int           rT         = 0      // פתיחת הנר שעוד לא נסגר
-    array<float>  lh                  // גבוהים/נמוכים של הנרות האחרונים, לכל נכס ברצף: [נכס*N + i]
+    array<float>  lh                  // גבוהים/נמוכים/זמנים של הנרות האחרונים, לכל נכס ברצף: [נכס*LEGM + i]
     array<float>  ll
+    array<int>    lt
+    int           lfCur      = 0      // תחילת המיכל הנוכחי / הקודם — חלון החיפוש של הרגל
+    int           lfPrev     = 0
     array<string> eKeys               // PSP מיידי שכבר נרשם (קבוצה/כיוון/נר) — לא נרשם שוב באישור
     array<int>    alS                 // התראות שממתינות: מספר רץ והטקסט
     int           alC        = 0
     array<string> alT
 
-f_newEng(int c) => Eng.new(cls = c, h1 = array.new_float(8, na), h2 = array.new_float(8, na), h3 = array.new_float(8, na), h4 = array.new_float(8, na), gaps = array.new<Gap>(), a1 = f_newAcc(), a2 = f_newAcc(), a3 = f_newAcc(), a4 = f_newAcc(), sTy = array.new_int(4, 0), sRi = array.new_int(4, -1), sSq = array.new_int(4, 0), sTm = array.new_int(4, 0), sLb = array.new_string(4, ""), pT = array.new<PBrk>(), pP = array.new<PBrk>(), rH = array.new_float(4, na), rL = array.new_float(4, na), alS = array.new_int(), alT = array.new_string(), eKeys = array.new_string(), lh = array.new_float(), ll = array.new_float())
+f_newEng(int c) => Eng.new(cls = c, h1 = array.new_float(8, na), h2 = array.new_float(8, na), h3 = array.new_float(8, na), h4 = array.new_float(8, na), gaps = array.new<Gap>(), a1 = f_newAcc(), a2 = f_newAcc(), a3 = f_newAcc(), a4 = f_newAcc(), sTy = array.new_int(4, 0), sRi = array.new_int(4, -1), sSq = array.new_int(4, 0), sTm = array.new_int(4, 0), sLb = array.new_string(4, ""), pT = array.new<PBrk>(), pP = array.new<PBrk>(), rH = array.new_float(4, na), rL = array.new_float(4, na), alS = array.new_int(), alT = array.new_string(), eKeys = array.new_string(), lh = array.new_float(), ll = array.new_float(), lt = array.new_int())
 
 f_engAcc(Eng e, int a) => a == 0 ? e.a1 : a == 1 ? e.a2 : a == 2 ? e.a3 : e.a4
 
@@ -955,67 +957,73 @@ f_canSw(array<float> q) => array.get(q, 1) > array.get(q, 10) or array.get(q, 2)
 
 // סווינג מגמה: הנר שנסגר עכשיו הוא הגבוה (הנמוך) ביותר מבין הנרות האחרונים —
 // הקצה של הריצה, לא סווינג קטן בתוכה.
-// סווינג מגמתי = הנר הוא הקצה של רגל גדולה: מהקצה ההפוך האחרון (השיא הגבוה ביותר
-// בנרות האחרונים, לסווינג לואו) ועד הנר — הנר הוא הנמוך ביותר מאז, והרגל גדולה לפחות
-// K פעמים הנר הממוצע. תיקונים באמצע מותרים. גם סוף של תיקון גדול בתוך מגמה נחשב.
-// a = הנכס (0–3); המערכים lh/ll מחזיקים לכל נכס את N הנרות שלפני הנר הנוכחי.
+// סווינג מגמתי = הנר הוא הקצה של רגל גדולה, בלי ספירת נרות: תחילת הרגל היא הקצה
+// ההפוך (השיא הגבוה ביותר, לסווינג לואו) מאז תחילת המיכל הקודם — לפי הזמן של
+// המסגרת, כך שזה עובד גם לרגל של 4 נרות שבועיים וגם של 6 נרות שעה. הנר הוא הנמוך
+// ביותר מאז אותו שיא (תיקונים באמצע מותרים — גם סוף של תיקון גדול), והרגל לפחות
+// K פעמים הנר הממוצע שלה (כדי שסווינג קטן בדשדוש לא ייחשב).
+LEGM = 150
 f_legT(Eng e, int a, array<float> q) =>
-    bool isH = false
-    bool isL = false
-    float cH = array.get(q, 1)
-    float cL = array.get(q, 2)
-    int   n  = math.min(pspLegN, math.floor(array.size(e.lh) / 4))
-    if n >= 3 and not na(cH) and not na(cL)
-        int   b0   = a * pspLegN
-        float sumR = 0.0
-        int   cnt  = 0
-        int   iMx  = -1
-        int   iMn  = -1
-        float mx   = na
-        float mn   = na
-        for i = 0 to n - 1
+    bool  isH = false
+    bool  isL = false
+    float cH  = array.get(q, 1)
+    float cL  = array.get(q, 2)
+    if array.size(e.lh) == 4 * LEGM and not na(cH) and not na(cL)
+        int   b0  = a * LEGM
+        int   iMx = -1
+        int   iMn = -1
+        float mx  = na
+        float mn  = na
+        for i = 0 to LEGM - 1
             float h = array.get(e.lh, b0 + i)
             float l = array.get(e.ll, b0 + i)
-            if not na(h) and not na(l)
-                sumR += h - l
-                cnt  += 1
+            if not na(h) and not na(l) and array.get(e.lt, b0 + i) >= e.lfPrev
                 if na(mx) or h >= mx
                     mx  := h
                     iMx := i
                 if na(mn) or l <= mn
                     mn  := l
                     iMn := i
-        float avgR = cnt > 0 ? sumR / cnt : na
-        if not na(avgR) and avgR > 0
-            // לסווינג לואו: הנמוך מאז השיא, כולל אותו
-            float lowSince = na
-            float hiSince  = na
-            for i = math.max(iMx, 0) to n - 1
-                float l = array.get(e.ll, b0 + i)
-                if not na(l)
-                    lowSince := na(lowSince) ? l : math.min(lowSince, l)
-            for i = math.max(iMn, 0) to n - 1
-                float h = array.get(e.lh, b0 + i)
-                if not na(h)
-                    hiSince := na(hiSince) ? h : math.max(hiSince, h)
-            isL := iMx >= 0 and iMx <= n - 2 and cL < lowSince and mx - cL >= pspLegK * avgR
-            isH := iMn >= 0 and iMn <= n - 2 and cH > hiSince and cH - mn >= pspLegK * avgR
+        // לכל כיוון: הקצה בכל הרגל מאז נקודת ההתחלה, והגודל הממוצע של נר ברגל
+        float lowS = na
+        float sumL = 0.0
+        int   cntL = 0
+        float hiS  = na
+        float sumH = 0.0
+        int   cntH = 0
+        for i = 0 to LEGM - 1
+            float h = array.get(e.lh, b0 + i)
+            float l = array.get(e.ll, b0 + i)
+            if not na(h) and not na(l)
+                if iMx >= 0 and i >= iMx
+                    lowS := na(lowS) ? l : math.min(lowS, l)
+                    sumL += h - l
+                    cntL += 1
+                if iMn >= 0 and i >= iMn
+                    hiS  := na(hiS) ? h : math.max(hiS, h)
+                    sumH += h - l
+                    cntH += 1
+        isL := cntL >= 2 and cL < lowS and mx - cL >= pspLegK * (sumL + cH - cL) / (cntL + 1)
+        isH := cntH >= 2 and cH > hiS and cH - mn >= pspLegK * (sumH + cH - cL) / (cntH + 1)
     [isH, isL]
 
-// מוסיף את הנר שנסגר לחלון של הנכס (N אחרונים, הישן ראשון)
-f_legPush(Eng e, int a, float h, float l) =>
-    if array.size(e.lh) < 4 * pspLegN
+// מוסיף את הנר שנסגר לחלון של הנכס (LEGM אחרונים, הישן ראשון)
+f_legPush(Eng e, int a, float h, float l, int t) =>
+    if array.size(e.lh) != 4 * LEGM
         array.clear(e.lh)
         array.clear(e.ll)
-        for i = 0 to 4 * pspLegN - 1
+        array.clear(e.lt)
+        for i = 0 to 4 * LEGM - 1
             array.push(e.lh, na)
             array.push(e.ll, na)
-    int b0 = a * pspLegN
-    for i = 0 to pspLegN - 2
-        array.set(e.lh, b0 + i, array.get(e.lh, b0 + i + 1))
-        array.set(e.ll, b0 + i, array.get(e.ll, b0 + i + 1))
-    array.set(e.lh, b0 + pspLegN - 1, h)
-    array.set(e.ll, b0 + pspLegN - 1, l)
+            array.push(e.lt, 0)
+    int b0 = a * LEGM
+    array.remove(e.lh, b0)
+    array.remove(e.ll, b0)
+    array.remove(e.lt, b0)
+    array.insert(e.lh, b0 + LEGM - 1, h)
+    array.insert(e.ll, b0 + LEGM - 1, l)
+    array.insert(e.lt, b0 + LEGM - 1, t)
     0
 
 f_tkH(array<float> q) => wickKill ? array.get(q, 1) : array.get(q, 3)
@@ -1091,6 +1099,9 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
         e.refId   := rf
         e.lifeId  := lf
         e.lastQ1  := cq1
+        if not e.started or newLife
+            e.lfPrev := e.started ? e.lfCur : t
+            e.lfCur  := t
         e.started := true
 
         // ══ FILL ══
@@ -1367,7 +1378,7 @@ f_push(Eng e, int t, bool p1, bool p2, bool p3, bool p4, float xo1, float xh1, f
         for a = 0 to 3
             bool pa = a == 0 ? p1 : a == 1 ? p2 : a == 2 ? p3 : p4
             if pa
-                f_legPush(e, a, a == 0 ? xh1 : a == 1 ? xh2 : a == 2 ? xh3 : xh4, a == 0 ? xl1 : a == 1 ? xl2 : a == 2 ? xl3 : xl4)
+                f_legPush(e, a, a == 0 ? xh1 : a == 1 ? xh2 : a == 2 ? xh3 : xh4, a == 0 ? xl1 : a == 1 ? xl2 : a == 2 ? xl3 : xl4, t)
         if p1
             f_shift(e.h1, xo1, xh1, xl1, xc1)
         if p2
