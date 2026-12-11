@@ -1,4 +1,4 @@
-// v3 · 2026-12-11
+// v4 · 2026-12-11
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -942,14 +942,9 @@ f_divY(bool okY, int dY, bool okE, int dE, bool okN, int dN) =>
 
 // שמות הנכסים שבהם התנאי מתקיים, מופרדים ב-/
 f_nms(bool a, bool b, bool c, string na1, string na2, string na3) =>
-    string r = ""
-    if a
-        r := na1
-    if b
-        r := r + (r == "" ? "" : "/") + na2
-    if c
-        r := r + (r == "" ? "" : "/") + na3
-    r
+    string r1 = a ? na1 : ""
+    string r2 = b ? (r1 == "" ? na2 : r1 + "/" + na2) : r1
+    c ? (r2 == "" ? na3 : r2 + "/" + na3) : r2
 
 f_canSw(array<float> q) => array.get(q, 1) > array.get(q, 10) or array.get(q, 2) < array.get(q, 11)
 
@@ -1190,6 +1185,12 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 pk += 1
         // 2. PSP חדש על נר הסווינג (הקודם), שהנר הזה אישר
         // PSP שנר הסווינג שלו ברבע הראשון של המיכל (או בזמן חסום) — לא קיים
+        // PSP חדש: 0–3 באישור (שלישייה ▼/▲, זוג ▼/▲), 4–7 מיידי. קריאה אחת בסוף —
+        // פחות scopes (מגבלת TradingView).
+        array<bool>   pG = array.new_bool(8, false)
+        array<string> pS = array.new_string(8, "")
+        bool nW = false
+        bool eW = false
         if tMid != 0 and lfMid == lf and not q1Mid
             int  dN  = f_d1(q1)
             int  dE  = f_d1(q2)
@@ -1205,19 +1206,20 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 int  nHi  = (f_swH(q1) ? 1 : 0) + (f_swH(q2) ? 1 : 0) + ((ymIn and f_swH(q3)) ? 1 : 0)
                 int  nLo  = (f_swL(q1) ? 1 : 0) + (f_swL(q2) ? 1 : 0) + ((ymIn and f_swL(q3)) ? 1 : 0)
                 // נר שהוא גם סווינג היי וגם סווינג לואו: שני PSP (או אחד — לפי הרוב)
-                if nHi > 0 and (pspBoth or nHi >= nLo)
-                    f_addPsp(e, false, true, divW, q1, q2, q3, qc, lf, tMid, q1Mid, t, false, f_nms(f_swH(q1), f_swH(q2), ymIn and f_swH(q3), nm1, nm2, nm3))
-                if nLo > 0 and (pspBoth or nLo > nHi)
-                    f_addPsp(e, false, false, divW, q1, q2, q3, qc, lf, tMid, q1Mid, t, false, f_nms(f_swL(q1), f_swL(q2), ymIn and f_swL(q3), nm1, nm2, nm3))
+                nW := divW
+                array.set(pG, 0, nHi > 0 and (pspBoth or nHi >= nLo))
+                array.set(pG, 1, nLo > 0 and (pspBoth or nLo > nHi))
+                array.set(pS, 0, f_nms(f_swH(q1), f_swH(q2), ymIn and f_swH(q3), nm1, nm2, nm3))
+                array.set(pS, 1, f_nms(f_swL(q1), f_swL(q2), ymIn and f_swL(q3), nm1, nm2, nm3))
             if use4
                 int dR = f_d1(q4)
                 if okY and not na(dR) and dY != dR
                     int pHi = (f_swH(q3) ? 1 : 0) + (f_swH(q4) ? 1 : 0)
                     int pLo = (f_swL(q3) ? 1 : 0) + (f_swL(q4) ? 1 : 0)
-                    if pHi > 0 and (pspBoth or pHi >= pLo)
-                        f_addPsp(e, true, true, false, q3, q4, q3, qc, lf, tMid, q1Mid, t, false, f_nms(f_swH(q3), f_swH(q4), false, nm3, nm4, ""))
-                    if pLo > 0 and (pspBoth or pLo > pHi)
-                        f_addPsp(e, true, false, false, q3, q4, q3, qc, lf, tMid, q1Mid, t, false, f_nms(f_swL(q3), f_swL(q4), false, nm3, nm4, ""))
+                    array.set(pG, 2, pHi > 0 and (pspBoth or pHi >= pLo))
+                    array.set(pG, 3, pLo > 0 and (pspBoth or pLo > pHi))
+                    array.set(pS, 2, f_nms(f_swH(q3), f_swH(q4), false, nm3, nm4, ""))
+                    array.set(pS, 3, f_nms(f_swL(q3), f_swL(q4), false, nm3, nm4, ""))
 
         // ══ PCP ממתין — הנר שנסגר עכשיו; ההכרעה בסגירה הבאה ══
         int  xN  = f_d0(q1)
@@ -1239,21 +1241,25 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 bool yIn = xYm or xYw
                 bool tH  = f_trH(e.nh1, q1) or f_trH(e.nh2, q2) or (yIn and f_trH(e.nh3, q3))
                 bool tL  = f_trL(e.nl1, q1) or f_trL(e.nl2, q2) or (yIn and f_trL(e.nl3, q3))
-                if tH and (pspBoth or not tL)
-                    f_addPsp(e, false, true, xYw, q1, q2, q3, qc, lf, t, cq1, t, true, f_nms(f_trH(e.nh1, q1), f_trH(e.nh2, q2), yIn and f_trH(e.nh3, q3), nm1, nm2, nm3))
-                if tL and (pspBoth or not tH)
-                    f_addPsp(e, false, false, xYw, q1, q2, q3, qc, lf, t, cq1, t, true, f_nms(f_trL(e.nl1, q1), f_trL(e.nl2, q2), yIn and f_trL(e.nl3, q3), nm1, nm2, nm3))
-                if tH or tL
-                    e.pnd   := false
+                eW := xYw
+                array.set(pG, 4, tH and (pspBoth or not tL))
+                array.set(pG, 5, tL and (pspBoth or not tH))
+                array.set(pS, 4, f_nms(f_trH(e.nh1, q1), f_trH(e.nh2, q2), yIn and f_trH(e.nh3, q3), nm1, nm2, nm3))
+                array.set(pS, 5, f_nms(f_trL(e.nl1, q1), f_trL(e.nl2, q2), yIn and f_trL(e.nl3, q3), nm1, nm2, nm3))
+                e.pnd := e.pnd and not (tH or tL)
             if use4 and xoY and not na(xR) and xY != xR
                 bool pH = f_trH(e.nh3, q3) or f_trH(e.nh4, q4)
                 bool pL = f_trL(e.nl3, q3) or f_trL(e.nl4, q4)
-                if pH and (pspBoth or not pL)
-                    f_addPsp(e, true, true, false, q3, q4, q3, qc, lf, t, cq1, t, true, f_nms(f_trH(e.nh3, q3), f_trH(e.nh4, q4), false, nm3, nm4, ""))
-                if pL and (pspBoth or not pH)
-                    f_addPsp(e, true, false, false, q3, q4, q3, qc, lf, t, cq1, t, true, f_nms(f_trL(e.nl3, q3), f_trL(e.nl4, q4), false, nm3, nm4, ""))
-                if pH or pL
-                    e.pndP  := false
+                array.set(pG, 6, pH and (pspBoth or not pL))
+                array.set(pG, 7, pL and (pspBoth or not pH))
+                array.set(pS, 6, f_nms(f_trH(e.nh3, q3), f_trH(e.nh4, q4), false, nm3, nm4, ""))
+                array.set(pS, 7, f_nms(f_trL(e.nl3, q3), f_trL(e.nl4, q4), false, nm3, nm4, ""))
+                e.pndP := e.pndP and not (pH or pL)
+        for m = 0 to 7
+            if array.get(pG, m)
+                bool cur = m >= 4
+                bool pr  = m % 4 >= 2
+                f_addPsp(e, pr, m % 2 == 0, pr ? false : (cur ? eW : nW), pr ? q3 : q1, pr ? q4 : q2, q3, qc, lf, cur ? t : tMid, cur ? cq1 : q1Mid, t, cur, array.get(pS, m))
     did
 
 // היסטוריית שני הנרות הקודמים של כל נכס — בתוך המנוע
@@ -1284,14 +1290,12 @@ f_push(Eng e, int t, bool p1, bool p2, bool p3, bool p4, float xo1, float xh1, f
         array<float> q3 = p3 ? f_hist(e.h3, xo3, xh3, xl3, xc3) : f_naQ()
         array<float> q4 = p4 ? f_hist(e.h4, xo4, xh4, xl4, xc4) : f_naQ()
         f_step(e, t, q1, q2, q3, q4)
-        f_nPush(e.nh1, p1 ? xh1 : na)
-        f_nPush(e.nl1, p1 ? xl1 : na)
-        f_nPush(e.nh2, p2 ? xh2 : na)
-        f_nPush(e.nl2, p2 ? xl2 : na)
-        f_nPush(e.nh3, p3 ? xh3 : na)
-        f_nPush(e.nl3, p3 ? xl3 : na)
-        f_nPush(e.nh4, p4 ? xh4 : na)
-        f_nPush(e.nl4, p4 ? xl4 : na)
+        for j = 0 to 7
+            int  aj = j % 4
+            bool hi = j < 4
+            array<float> qa = aj == 0 ? (hi ? e.nh1 : e.nl1) : aj == 1 ? (hi ? e.nh2 : e.nl2) : aj == 2 ? (hi ? e.nh3 : e.nl3) : (hi ? e.nh4 : e.nl4)
+            float vj = aj == 0 ? (p1 ? (hi ? xh1 : xl1) : na) : aj == 1 ? (p2 ? (hi ? xh2 : xl2) : na) : aj == 2 ? (p3 ? (hi ? xh3 : xl3) : na) : (p4 ? (hi ? xh4 : xl4) : na)
+            f_nPush(qa, vj)
         if p1
             f_shift(e.h1, xo1, xh1, xl1, xc1)
         if p2
