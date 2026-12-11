@@ -1,4 +1,4 @@
-// v5 · 2026-12-11
+// v6 · 2026-12-11
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -59,8 +59,7 @@ pspDepth = input.int(5, "כמה PSP לזכור לכל מסגרת", minval = 1, m
 pspBoth  = input.bool(true, "נר שהוא גם סווינג היי וגם סווינג לואו — שני PSP", group = grpPsp, tooltip = "דלוק: נר כזה יוצר שני PSP נפרדים — לעליות (על השפל) ולירידות (על השיא). כל אחד חי ונלקח לבד.\nכבוי (כמו ב-ADI): רק אחד — לפי מספר הנכסים שעשו סווינג בכל צד, ובשוויון לירידות.")
 pspPartSt = input.string("צורה חלולה", "PSP שנכס אחר כבר לקח", options = ["צורה חלולה", "רגיל"], group = grpPsp, tooltip = "PSP שעדיין חי (הנכס של הגרף לא לקח אותו), אבל נכס אחר שבשבירה כבר עבר את הקצה של נר הסווינג אצלו.\nצורה חלולה: ● ← ○, ■ ← □, ◆ ← ◇, ★ ← ☆, ▲ ← △ — באותו צבע ובאותו חוזק של PSP רגיל.")
 pspNames   = input.bool(true, "PSP — כתוב באיזה נכס הנר הוא סווינג", group = grpPsp, tooltip = "כתב קטן ליד הסימון: הנכסים שבהם נר ה-PSP הוא סווינג (ב-PSP מגמתי — שבהם הוא הקצה של הריצה).\nPSP מגמתי (מיידי) מסומן באותה צורה, מדרגה אחת גדול יותר.")
-pspEarly   = input.bool(true, "PSP מיידי בסווינג מגמה (ניסוי)", group = grpPsp, tooltip = "PCP שהנר שלו הוא הגבוה/הנמוך ביותר מבין הנרות האחרונים (הקצה של הריצה, לא סווינג קטן בתוכה) — נרשם כ-PSP חי כבר בסגירה שלו, בלי לחכות לנר השלישי. אם הנר הבא לוקח את הקצה — הוא מתבטל כרגיל. לא ב-1m.")
-pspTrendN  = input.int(8, "PSP מיידי — כמה נרות אחורה", minval = 3, maxval = 30, group = grpPsp)
+pspEarly   = input.bool(true, "PSP מיידי בסווינג מגמה (ניסוי)", group = grpPsp, tooltip = "PCP שהנר שלו הוא הקצה של כל המהלך — הגבוה/הנמוך ביותר בכל המיכל עד עכשיו באותו נכס — נרשם כ-PSP חי כבר בסגירה שלו, בלי לחכות לנר השלישי. מסומן בחץ. אם הנר הבא לוקח את הקצה — מתבטל כרגיל. לא ב-1m.")
 livePend = input.bool(true, "Fill שנבנית בנר שעוד לא נסגר (בעמודת ה-PCP)", group = grpPsp, tooltip = "בעמודת ה-PCP: ◦▼F2 — Fill שהייתה נרשמת אם הנר היה נסגר עכשיו (חדשה, או עלייה בדרגה). נעלמת אם הנר נסגר בלי שבירה.")
 showPend = input.bool(true, "סמן נר PCP שעוד לא הוכרע", tooltip = "נר שנסגר עם דיברגנס ומחכה לסגירה הבאה כדי לדעת אם הוא סווינג (PSP).\nעל הגרף — נקודה מעל הנר, והיא נעלמת ברגע שהנר כבר לא יכול להיות סווינג.\nבצד — מ-5m ומעלה: ◦PCP והשעה של הנר, בסוף השורה (בצבע הזוג כשזה 3·4).", group = grpPsp)
 colPend  = input.color(color.new(#000000, 0), "צבע PCP ממתין", tooltip = "על ערכת נושא כהה — להחליף ללבן.", group = grpPsp)
@@ -827,6 +826,9 @@ type PBrk
     bool  part = false  // נכס אחר בשבירה כבר לקח את הקצה שלו
     bool  early = false // PSP מגמתי (מיידי) — נרשם בסגירת נר הסווינג
     string sw  = ""     // הנכסים שבהם הנר הוא סווינג
+    bool  swA  = false  // הנר סווינג בנכס של המשבצת (nq / es / ym) — PSP חי כל עוד אחד מהם שומר
+    bool  swB  = false
+    bool  swC  = false
 
 f_taken(float lvl, int dir, float tH, float tL) =>
     na(lvl) ? false : dir == -1 ? tH > lvl : tL < lvl
@@ -841,7 +843,9 @@ f_kill(PBrk b, float nH, float nL, float eH, float eL, float yH, float yL) =>
     if not na(b.ym) and f_taken(b.ym, b.dir, yH, yL)
         b.ym   := na
         b.part := true
-    na(b.nq) and na(b.es)
+    // אין יותר סווינג באף נכס: כל הנכסים שבהם הנר היה סווינג כבר לקחו את הקצה
+    bool swGone = (b.swA or b.swB or b.swC) and (not b.swA or na(b.nq)) and (not b.swB or na(b.es)) and (not b.swC or na(b.ym))
+    (na(b.nq) and na(b.es)) or swGone
 
 f_holds(PBrk b) =>
     string w = ""
@@ -896,21 +900,12 @@ type Eng
     array<float>  rL                  // הנר של המסגרת שעוד לא נסגר
     int           runT       = 0
     int           rT         = 0      // פתיחת הנר שעוד לא נסגר
-    array<bool>   rn                  // לכל נכס: היה לפני הנר ריצה (0–3 שיאים עולים, 4–7 שפלים יורדים)
     array<string> eKeys               // PSP מיידי שכבר נרשם (קבוצה/כיוון/נר) — לא נרשם שוב באישור
-    array<float>  nh1                 // הגבוהים/נמוכים של הנרות האחרונים — לסווינג מגמה (PSP מיידי)
-    array<float>  nl1
-    array<float>  nh2
-    array<float>  nl2
-    array<float>  nh3
-    array<float>  nl3
-    array<float>  nh4
-    array<float>  nl4
     array<int>    alS                 // התראות שממתינות: מספר רץ והטקסט
     int           alC        = 0
     array<string> alT
 
-f_newEng(int c) => Eng.new(cls = c, h1 = array.new_float(8, na), h2 = array.new_float(8, na), h3 = array.new_float(8, na), h4 = array.new_float(8, na), gaps = array.new<Gap>(), a1 = f_newAcc(), a2 = f_newAcc(), a3 = f_newAcc(), a4 = f_newAcc(), sTy = array.new_int(4, 0), sRi = array.new_int(4, -1), sSq = array.new_int(4, 0), sTm = array.new_int(4, 0), sLb = array.new_string(4, ""), pT = array.new<PBrk>(), pP = array.new<PBrk>(), rH = array.new_float(4, na), rL = array.new_float(4, na), alS = array.new_int(), alT = array.new_string(), eKeys = array.new_string(), rn = array.new_bool(8, false), nh1 = array.new_float(), nl1 = array.new_float(), nh2 = array.new_float(), nl2 = array.new_float(), nh3 = array.new_float(), nl3 = array.new_float(), nh4 = array.new_float(), nl4 = array.new_float())
+f_newEng(int c) => Eng.new(cls = c, h1 = array.new_float(8, na), h2 = array.new_float(8, na), h3 = array.new_float(8, na), h4 = array.new_float(8, na), gaps = array.new<Gap>(), a1 = f_newAcc(), a2 = f_newAcc(), a3 = f_newAcc(), a4 = f_newAcc(), sTy = array.new_int(4, 0), sRi = array.new_int(4, -1), sSq = array.new_int(4, 0), sTm = array.new_int(4, 0), sLb = array.new_string(4, ""), pT = array.new<PBrk>(), pP = array.new<PBrk>(), rH = array.new_float(4, na), rL = array.new_float(4, na), alS = array.new_int(), alT = array.new_string(), eKeys = array.new_string())
 
 f_engAcc(Eng e, int a) => a == 0 ? e.a1 : a == 1 ? e.a2 : a == 2 ? e.a3 : e.a4
 
@@ -947,26 +942,21 @@ f_nms(bool a, bool b, bool c, string na1, string na2, string na3) =>
     string r2 = b ? (r1 == "" ? na2 : r1 + "/" + na2) : r1
     c ? (r2 == "" ? na3 : r2 + "/" + na3) : r2
 
+// הנר שנסגר עכשיו מעל השיא / מתחת לשפל של הקודם — עוד יכול להיות סווינג (PSP מיידי)
+f_upH(array<float> q) => not na(array.get(q, 1)) and array.get(q, 1) > array.get(q, 10)
+f_dnL(array<float> q) => not na(array.get(q, 2)) and array.get(q, 2) < array.get(q, 11)
+f_msk(bool a, bool b, bool c) => (a ? 1 : 0) + (b ? 2 : 0) + (c ? 4 : 0)
+
 f_canSw(array<float> q) => array.get(q, 1) > array.get(q, 10) or array.get(q, 2) < array.get(q, 11)
 
 // סווינג מגמה: הנר שנסגר עכשיו הוא הגבוה (הנמוך) ביותר מבין הנרות האחרונים —
 // הקצה של הריצה, לא סווינג קטן בתוכה.
-// מגמתי באמת: גם הקצה של N הנרות האחרונים, וגם היה לפניו ריצה — לפחות 60% מהנרות
-// עשו שיא גבוה יותר (לסווינג היי) / שפל נמוך יותר (לסווינג לואו). run מחושב ב-f_nPush.
-f_trH(array<float> nh, array<float> q, bool run) => run and array.size(nh) >= 3 and not na(array.get(q, 1)) and array.get(q, 1) > array.max(nh)
-f_trL(array<float> nl, array<float> q, bool run) => run and array.size(nl) >= 3 and not na(array.get(q, 2)) and array.get(q, 2) < array.min(nl)
-f_nPush(array<float> a, float v, bool hi) =>
-    if not na(v)
-        array.push(a, v)
-        while array.size(a) > pspTrendN
-            array.shift(a)
-    int n  = array.size(a)
-    int up = 0
-    if n >= 3
-        for j = 1 to n - 1
-            float d = array.get(a, j) - array.get(a, j - 1)
-            up += (hi ? d > 0 : d < 0) ? 1 : 0
-    n >= 3 and up >= math.ceil(0.6 * (n - 1))
+// מגמתי = הנר הוא הקצה של כל המהלך: הגבוה/הנמוך ביותר בכל המיכל עד עכשיו (כל תתי-
+// המחזורים שלו, כולל הנוכחי) באותו נכס. לא תלוי במספר נרות.
+f_cHi(Acc a) => math.max(nz(a.hi, -1e300), array.size(a.hiA) > 0 ? array.max(a.hiA) : -1e300)
+f_cLo(Acc a) => math.min(nz(a.lo, 1e300), array.size(a.loA) > 0 ? array.min(a.loA) : 1e300)
+f_trH(Acc a, array<float> q) => not na(array.get(q, 1)) and array.get(q, 1) >= f_cHi(a)
+f_trL(Acc a, array<float> q) => not na(array.get(q, 2)) and array.get(q, 2) <= f_cLo(a)
 
 f_tkH(array<float> q) => wickKill ? array.get(q, 1) : array.get(q, 3)
 f_tkL(array<float> q) => wickKill ? array.get(q, 2) : array.get(q, 3)
@@ -993,7 +983,7 @@ f_addAl(Eng e, string tx) =>
 
 // PSP חדש בכיוון אחד. בזוג: qa = נכס 3, qb = נכס 4, ואין רמה שלישית.
 // cur = PSP מיידי (סווינג מגמה): נר הסווינג הוא הנר שנסגר עכשיו, בלי לחכות לאישור.
-f_addPsp(Eng e, bool pair, bool bear, bool weak, array<float> qa, array<float> qb, array<float> qy, array<float> qc, int lf, int born, bool inQ1, int t, bool cur, string sw) =>
+f_addPsp(Eng e, bool pair, bool bear, bool weak, array<float> qa, array<float> qb, array<float> qy, array<float> qc, int lf, int born, bool inQ1, int t, bool cur, string sw, int msk) =>
     array<PBrk> st = pair ? e.pP : e.pT
     string key = (pair ? "P" : "T") + (bear ? "-" : "+") + str.tostring(born)
     // כבר נרשם מוקדם (מיידי) על אותו נר באותו כיוון — גם אם בינתיים נלקח
@@ -1012,7 +1002,7 @@ f_addPsp(Eng e, bool pair, bool bear, bool weak, array<float> qa, array<float> q
         if not cur and not na(own) and f_taken(own, bear ? -1 : 1, f_tkH(qc), f_tkL(qc))
             own := na
         e.seq := e.seq + 1
-        PBrk b = PBrk.new(dir = bear ? -1 : 1, weak = weak, nq = array.get(qa, ix), es = array.get(qb, ix), ym = pair ? na : array.get(qy, ix), cont = lf, born = born, inQ1 = inQ1, pair = pair, seq = e.seq, regT = t, mkY = array.get(qc, ix), own = own, early = cur, sw = sw)
+        PBrk b = PBrk.new(dir = bear ? -1 : 1, weak = weak, nq = array.get(qa, ix), es = array.get(qb, ix), ym = pair ? na : array.get(qy, ix), cont = lf, born = born, inQ1 = inQ1, pair = pair, seq = e.seq, regT = t, mkY = array.get(qc, ix), own = own, early = cur, sw = sw, swA = msk % 2 == 1, swB = math.floor(msk / 2) % 2 == 1, swC = math.floor(msk / 4) % 2 == 1)
         f_addAl(e, (bear ? "▼" : "▲") + "PSP" + (pair ? " " + nm3 + "/" + nm4 : ""))
         array.unshift(st, b)
         while array.size(st) > pspDepth
@@ -1198,6 +1188,7 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
         // פחות scopes (מגבלת TradingView).
         array<bool>   pG = array.new_bool(8, false)
         array<string> pS = array.new_string(8, "")
+        array<int>    pM = array.new_int(8, 0)
         bool nW = false
         bool eW = false
         if tMid != 0 and lfMid == lf and not q1Mid
@@ -1220,6 +1211,8 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 array.set(pG, 1, nLo > 0 and (pspBoth or nLo > nHi))
                 array.set(pS, 0, f_nms(f_swH(q1), f_swH(q2), ymIn and f_swH(q3), nm1, nm2, nm3))
                 array.set(pS, 1, f_nms(f_swL(q1), f_swL(q2), ymIn and f_swL(q3), nm1, nm2, nm3))
+                array.set(pM, 0, f_msk(f_swH(q1), f_swH(q2), ymIn and f_swH(q3)))
+                array.set(pM, 1, f_msk(f_swL(q1), f_swL(q2), ymIn and f_swL(q3)))
             if use4
                 int dR = f_d1(q4)
                 if okY and not na(dR) and dY != dR
@@ -1229,6 +1222,8 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                     array.set(pG, 3, pLo > 0 and (pspBoth or pLo > pHi))
                     array.set(pS, 2, f_nms(f_swH(q3), f_swH(q4), false, nm3, nm4, ""))
                     array.set(pS, 3, f_nms(f_swL(q3), f_swL(q4), false, nm3, nm4, ""))
+                    array.set(pM, 2, f_msk(f_swH(q3), f_swH(q4), false))
+                    array.set(pM, 3, f_msk(f_swL(q3), f_swL(q4), false))
 
         // ══ PCP ממתין — הנר שנסגר עכשיו; ההכרעה בסגירה הבאה ══
         int  xN  = f_d0(q1)
@@ -1248,27 +1243,31 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
         if pspEarly and e.cls >= 2 and not cq1 and not blk
             if xP or xYm or xYw
                 bool yIn = xYm or xYw
-                bool tH  = f_trH(e.nh1, q1, array.get(e.rn, 0)) or f_trH(e.nh2, q2, array.get(e.rn, 1)) or (yIn and f_trH(e.nh3, q3, array.get(e.rn, 2)))
-                bool tL  = f_trL(e.nl1, q1, array.get(e.rn, 4)) or f_trL(e.nl2, q2, array.get(e.rn, 5)) or (yIn and f_trL(e.nl3, q3, array.get(e.rn, 6)))
+                bool tH  = f_trH(e.a1, q1) or f_trH(e.a2, q2) or (yIn and f_trH(e.a3, q3))
+                bool tL  = f_trL(e.a1, q1) or f_trL(e.a2, q2) or (yIn and f_trL(e.a3, q3))
                 eW := xYw
                 array.set(pG, 4, tH and (pspBoth or not tL))
                 array.set(pG, 5, tL and (pspBoth or not tH))
-                array.set(pS, 4, f_nms(f_trH(e.nh1, q1, array.get(e.rn, 0)), f_trH(e.nh2, q2, array.get(e.rn, 1)), yIn and f_trH(e.nh3, q3, array.get(e.rn, 2)), nm1, nm2, nm3))
-                array.set(pS, 5, f_nms(f_trL(e.nl1, q1, array.get(e.rn, 4)), f_trL(e.nl2, q2, array.get(e.rn, 5)), yIn and f_trL(e.nl3, q3, array.get(e.rn, 6)), nm1, nm2, nm3))
+                array.set(pS, 4, f_nms(f_trH(e.a1, q1), f_trH(e.a2, q2), yIn and f_trH(e.a3, q3), nm1, nm2, nm3))
+                array.set(pS, 5, f_nms(f_trL(e.a1, q1), f_trL(e.a2, q2), yIn and f_trL(e.a3, q3), nm1, nm2, nm3))
+                array.set(pM, 4, f_msk(f_upH(q1), f_upH(q2), yIn and f_upH(q3)))
+                array.set(pM, 5, f_msk(f_dnL(q1), f_dnL(q2), yIn and f_dnL(q3)))
                 e.pnd := e.pnd and not (tH or tL)
             if use4 and xoY and not na(xR) and xY != xR
-                bool pH = f_trH(e.nh3, q3, array.get(e.rn, 2)) or f_trH(e.nh4, q4, array.get(e.rn, 3))
-                bool pL = f_trL(e.nl3, q3, array.get(e.rn, 6)) or f_trL(e.nl4, q4, array.get(e.rn, 7))
+                bool pH = f_trH(e.a3, q3) or f_trH(e.a4, q4)
+                bool pL = f_trL(e.a3, q3) or f_trL(e.a4, q4)
                 array.set(pG, 6, pH and (pspBoth or not pL))
                 array.set(pG, 7, pL and (pspBoth or not pH))
-                array.set(pS, 6, f_nms(f_trH(e.nh3, q3, array.get(e.rn, 2)), f_trH(e.nh4, q4, array.get(e.rn, 3)), false, nm3, nm4, ""))
-                array.set(pS, 7, f_nms(f_trL(e.nl3, q3, array.get(e.rn, 6)), f_trL(e.nl4, q4, array.get(e.rn, 7)), false, nm3, nm4, ""))
+                array.set(pS, 6, f_nms(f_trH(e.a3, q3), f_trH(e.a4, q4), false, nm3, nm4, ""))
+                array.set(pS, 7, f_nms(f_trL(e.a3, q3), f_trL(e.a4, q4), false, nm3, nm4, ""))
+                array.set(pM, 6, f_msk(f_upH(q3), f_upH(q4), false))
+                array.set(pM, 7, f_msk(f_dnL(q3), f_dnL(q4), false))
                 e.pndP := e.pndP and not (pH or pL)
         for m = 0 to 7
             if array.get(pG, m)
                 bool cur = m >= 4
                 bool pr  = m % 4 >= 2
-                f_addPsp(e, pr, m % 2 == 0, pr ? false : (cur ? eW : nW), pr ? q3 : q1, pr ? q4 : q2, q3, qc, lf, cur ? t : tMid, cur ? cq1 : q1Mid, t, cur, array.get(pS, m))
+                f_addPsp(e, pr, m % 2 == 0, pr ? false : (cur ? eW : nW), pr ? q3 : q1, pr ? q4 : q2, q3, qc, lf, cur ? t : tMid, cur ? cq1 : q1Mid, t, cur, array.get(pS, m), array.get(pM, m))
     did
 
 // היסטוריית שני הנרות הקודמים של כל נכס — בתוך המנוע
@@ -1299,12 +1298,6 @@ f_push(Eng e, int t, bool p1, bool p2, bool p3, bool p4, float xo1, float xh1, f
         array<float> q3 = p3 ? f_hist(e.h3, xo3, xh3, xl3, xc3) : f_naQ()
         array<float> q4 = p4 ? f_hist(e.h4, xo4, xh4, xl4, xc4) : f_naQ()
         f_step(e, t, q1, q2, q3, q4)
-        for j = 0 to 7
-            int  aj = j % 4
-            bool hi = j < 4
-            array<float> qa = aj == 0 ? (hi ? e.nh1 : e.nl1) : aj == 1 ? (hi ? e.nh2 : e.nl2) : aj == 2 ? (hi ? e.nh3 : e.nl3) : (hi ? e.nh4 : e.nl4)
-            float vj = aj == 0 ? (p1 ? (hi ? xh1 : xl1) : na) : aj == 1 ? (p2 ? (hi ? xh2 : xl2) : na) : aj == 2 ? (p3 ? (hi ? xh3 : xl3) : na) : (p4 ? (hi ? xh4 : xl4) : na)
-            array.set(e.rn, j, f_nPush(qa, vj, hi))
         if p1
             f_shift(e.h1, xo1, xh1, xl1, xc1)
         if p2
@@ -1736,7 +1729,12 @@ f_pspGone(Eng e, PBrk b) =>
     float rN  = b.dir == -1 ? array.get(e.rH, aN) : array.get(e.rL, aN)
     float rE  = b.dir == -1 ? array.get(e.rH, aE) : array.get(e.rL, aE)
     bool both = f_taken(b.nq, b.dir, rN, rN) and f_taken(b.es, b.dir, rE, rE)
-    both or (ownR and (na(b.own) or (wickKill and (b.dir == -1 ? array.get(e.rH, cA) > b.own : array.get(e.rL, cA) < b.own))))
+    float rY  = b.dir == -1 ? array.get(e.rH, 2) : array.get(e.rL, 2)
+    bool tA   = na(b.nq) or f_taken(b.nq, b.dir, rN, rN)
+    bool tB   = na(b.es) or f_taken(b.es, b.dir, rE, rE)
+    bool tC   = na(b.ym) or f_taken(b.ym, b.dir, rY, rY)
+    bool swG  = (b.swA or b.swB or b.swC) and (not b.swA or tA) and (not b.swB or tB) and (not b.swC or tC)
+    both or swG or (ownR and (na(b.own) or (wickKill and (b.dir == -1 ? array.get(e.rH, cA) > b.own : array.get(e.rL, cA) < b.own))))
 
 // מיכל המנוע עדיין חי (מתחת לגרף — תמיד: הוא כבר צעד עד תת-הנר האחרון)
 f_live(Eng e) => e.started and (e.cls < tfClass or e.lifeId == f_lifeOf(e.cls, time))
