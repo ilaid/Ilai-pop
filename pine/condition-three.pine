@@ -1,4 +1,4 @@
-// v4 · 2026-12-11
+// v5 · 2026-12-11
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -60,7 +60,7 @@ pspBoth  = input.bool(true, "נר שהוא גם סווינג היי וגם סו�
 pspPartSt = input.string("צורה חלולה", "PSP שנכס אחר כבר לקח", options = ["צורה חלולה", "רגיל"], group = grpPsp, tooltip = "PSP שעדיין חי (הנכס של הגרף לא לקח אותו), אבל נכס אחר שבשבירה כבר עבר את הקצה של נר הסווינג אצלו.\nצורה חלולה: ● ← ○, ■ ← □, ◆ ← ◇, ★ ← ☆, ▲ ← △ — באותו צבע ובאותו חוזק של PSP רגיל.")
 pspNames   = input.bool(true, "PSP — כתוב באיזה נכס הנר הוא סווינג", group = grpPsp, tooltip = "כתב קטן ליד הסימון: הנכסים שבהם נר ה-PSP הוא סווינג (ב-PSP מגמתי — שבהם הוא הקצה של הריצה).\nPSP מגמתי (מיידי) מסומן באותה צורה, מדרגה אחת גדול יותר.")
 pspEarly   = input.bool(true, "PSP מיידי בסווינג מגמה (ניסוי)", group = grpPsp, tooltip = "PCP שהנר שלו הוא הגבוה/הנמוך ביותר מבין הנרות האחרונים (הקצה של הריצה, לא סווינג קטן בתוכה) — נרשם כ-PSP חי כבר בסגירה שלו, בלי לחכות לנר השלישי. אם הנר הבא לוקח את הקצה — הוא מתבטל כרגיל. לא ב-1m.")
-pspTrendN  = input.int(5, "PSP מיידי — כמה נרות אחורה", minval = 3, maxval = 30, group = grpPsp)
+pspTrendN  = input.int(8, "PSP מיידי — כמה נרות אחורה", minval = 3, maxval = 30, group = grpPsp)
 livePend = input.bool(true, "Fill שנבנית בנר שעוד לא נסגר (בעמודת ה-PCP)", group = grpPsp, tooltip = "בעמודת ה-PCP: ◦▼F2 — Fill שהייתה נרשמת אם הנר היה נסגר עכשיו (חדשה, או עלייה בדרגה). נעלמת אם הנר נסגר בלי שבירה.")
 showPend = input.bool(true, "סמן נר PCP שעוד לא הוכרע", tooltip = "נר שנסגר עם דיברגנס ומחכה לסגירה הבאה כדי לדעת אם הוא סווינג (PSP).\nעל הגרף — נקודה מעל הנר, והיא נעלמת ברגע שהנר כבר לא יכול להיות סווינג.\nבצד — מ-5m ומעלה: ◦PCP והשעה של הנר, בסוף השורה (בצבע הזוג כשזה 3·4).", group = grpPsp)
 colPend  = input.color(color.new(#000000, 0), "צבע PCP ממתין", tooltip = "על ערכת נושא כהה — להחליף ללבן.", group = grpPsp)
@@ -896,6 +896,7 @@ type Eng
     array<float>  rL                  // הנר של המסגרת שעוד לא נסגר
     int           runT       = 0
     int           rT         = 0      // פתיחת הנר שעוד לא נסגר
+    array<bool>   rn                  // לכל נכס: היה לפני הנר ריצה (0–3 שיאים עולים, 4–7 שפלים יורדים)
     array<string> eKeys               // PSP מיידי שכבר נרשם (קבוצה/כיוון/נר) — לא נרשם שוב באישור
     array<float>  nh1                 // הגבוהים/נמוכים של הנרות האחרונים — לסווינג מגמה (PSP מיידי)
     array<float>  nl1
@@ -909,7 +910,7 @@ type Eng
     int           alC        = 0
     array<string> alT
 
-f_newEng(int c) => Eng.new(cls = c, h1 = array.new_float(8, na), h2 = array.new_float(8, na), h3 = array.new_float(8, na), h4 = array.new_float(8, na), gaps = array.new<Gap>(), a1 = f_newAcc(), a2 = f_newAcc(), a3 = f_newAcc(), a4 = f_newAcc(), sTy = array.new_int(4, 0), sRi = array.new_int(4, -1), sSq = array.new_int(4, 0), sTm = array.new_int(4, 0), sLb = array.new_string(4, ""), pT = array.new<PBrk>(), pP = array.new<PBrk>(), rH = array.new_float(4, na), rL = array.new_float(4, na), alS = array.new_int(), alT = array.new_string(), eKeys = array.new_string(), nh1 = array.new_float(), nl1 = array.new_float(), nh2 = array.new_float(), nl2 = array.new_float(), nh3 = array.new_float(), nl3 = array.new_float(), nh4 = array.new_float(), nl4 = array.new_float())
+f_newEng(int c) => Eng.new(cls = c, h1 = array.new_float(8, na), h2 = array.new_float(8, na), h3 = array.new_float(8, na), h4 = array.new_float(8, na), gaps = array.new<Gap>(), a1 = f_newAcc(), a2 = f_newAcc(), a3 = f_newAcc(), a4 = f_newAcc(), sTy = array.new_int(4, 0), sRi = array.new_int(4, -1), sSq = array.new_int(4, 0), sTm = array.new_int(4, 0), sLb = array.new_string(4, ""), pT = array.new<PBrk>(), pP = array.new<PBrk>(), rH = array.new_float(4, na), rL = array.new_float(4, na), alS = array.new_int(), alT = array.new_string(), eKeys = array.new_string(), rn = array.new_bool(8, false), nh1 = array.new_float(), nl1 = array.new_float(), nh2 = array.new_float(), nl2 = array.new_float(), nh3 = array.new_float(), nl3 = array.new_float(), nh4 = array.new_float(), nl4 = array.new_float())
 
 f_engAcc(Eng e, int a) => a == 0 ? e.a1 : a == 1 ? e.a2 : a == 2 ? e.a3 : e.a4
 
@@ -950,14 +951,22 @@ f_canSw(array<float> q) => array.get(q, 1) > array.get(q, 10) or array.get(q, 2)
 
 // סווינג מגמה: הנר שנסגר עכשיו הוא הגבוה (הנמוך) ביותר מבין הנרות האחרונים —
 // הקצה של הריצה, לא סווינג קטן בתוכה.
-f_trH(array<float> nh, array<float> q) => array.size(nh) >= 2 and not na(array.get(q, 1)) and array.get(q, 1) > array.max(nh)
-f_trL(array<float> nl, array<float> q) => array.size(nl) >= 2 and not na(array.get(q, 2)) and array.get(q, 2) < array.min(nl)
-f_nPush(array<float> a, float v) =>
+// מגמתי באמת: גם הקצה של N הנרות האחרונים, וגם היה לפניו ריצה — לפחות 60% מהנרות
+// עשו שיא גבוה יותר (לסווינג היי) / שפל נמוך יותר (לסווינג לואו). run מחושב ב-f_nPush.
+f_trH(array<float> nh, array<float> q, bool run) => run and array.size(nh) >= 3 and not na(array.get(q, 1)) and array.get(q, 1) > array.max(nh)
+f_trL(array<float> nl, array<float> q, bool run) => run and array.size(nl) >= 3 and not na(array.get(q, 2)) and array.get(q, 2) < array.min(nl)
+f_nPush(array<float> a, float v, bool hi) =>
     if not na(v)
         array.push(a, v)
         while array.size(a) > pspTrendN
             array.shift(a)
-    0
+    int n  = array.size(a)
+    int up = 0
+    if n >= 3
+        for j = 1 to n - 1
+            float d = array.get(a, j) - array.get(a, j - 1)
+            up += (hi ? d > 0 : d < 0) ? 1 : 0
+    n >= 3 and up >= math.ceil(0.6 * (n - 1))
 
 f_tkH(array<float> q) => wickKill ? array.get(q, 1) : array.get(q, 3)
 f_tkL(array<float> q) => wickKill ? array.get(q, 2) : array.get(q, 3)
@@ -1239,21 +1248,21 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
         if pspEarly and e.cls >= 2 and not cq1 and not blk
             if xP or xYm or xYw
                 bool yIn = xYm or xYw
-                bool tH  = f_trH(e.nh1, q1) or f_trH(e.nh2, q2) or (yIn and f_trH(e.nh3, q3))
-                bool tL  = f_trL(e.nl1, q1) or f_trL(e.nl2, q2) or (yIn and f_trL(e.nl3, q3))
+                bool tH  = f_trH(e.nh1, q1, array.get(e.rn, 0)) or f_trH(e.nh2, q2, array.get(e.rn, 1)) or (yIn and f_trH(e.nh3, q3, array.get(e.rn, 2)))
+                bool tL  = f_trL(e.nl1, q1, array.get(e.rn, 4)) or f_trL(e.nl2, q2, array.get(e.rn, 5)) or (yIn and f_trL(e.nl3, q3, array.get(e.rn, 6)))
                 eW := xYw
                 array.set(pG, 4, tH and (pspBoth or not tL))
                 array.set(pG, 5, tL and (pspBoth or not tH))
-                array.set(pS, 4, f_nms(f_trH(e.nh1, q1), f_trH(e.nh2, q2), yIn and f_trH(e.nh3, q3), nm1, nm2, nm3))
-                array.set(pS, 5, f_nms(f_trL(e.nl1, q1), f_trL(e.nl2, q2), yIn and f_trL(e.nl3, q3), nm1, nm2, nm3))
+                array.set(pS, 4, f_nms(f_trH(e.nh1, q1, array.get(e.rn, 0)), f_trH(e.nh2, q2, array.get(e.rn, 1)), yIn and f_trH(e.nh3, q3, array.get(e.rn, 2)), nm1, nm2, nm3))
+                array.set(pS, 5, f_nms(f_trL(e.nl1, q1, array.get(e.rn, 4)), f_trL(e.nl2, q2, array.get(e.rn, 5)), yIn and f_trL(e.nl3, q3, array.get(e.rn, 6)), nm1, nm2, nm3))
                 e.pnd := e.pnd and not (tH or tL)
             if use4 and xoY and not na(xR) and xY != xR
-                bool pH = f_trH(e.nh3, q3) or f_trH(e.nh4, q4)
-                bool pL = f_trL(e.nl3, q3) or f_trL(e.nl4, q4)
+                bool pH = f_trH(e.nh3, q3, array.get(e.rn, 2)) or f_trH(e.nh4, q4, array.get(e.rn, 3))
+                bool pL = f_trL(e.nl3, q3, array.get(e.rn, 6)) or f_trL(e.nl4, q4, array.get(e.rn, 7))
                 array.set(pG, 6, pH and (pspBoth or not pL))
                 array.set(pG, 7, pL and (pspBoth or not pH))
-                array.set(pS, 6, f_nms(f_trH(e.nh3, q3), f_trH(e.nh4, q4), false, nm3, nm4, ""))
-                array.set(pS, 7, f_nms(f_trL(e.nl3, q3), f_trL(e.nl4, q4), false, nm3, nm4, ""))
+                array.set(pS, 6, f_nms(f_trH(e.nh3, q3, array.get(e.rn, 2)), f_trH(e.nh4, q4, array.get(e.rn, 3)), false, nm3, nm4, ""))
+                array.set(pS, 7, f_nms(f_trL(e.nl3, q3, array.get(e.rn, 6)), f_trL(e.nl4, q4, array.get(e.rn, 7)), false, nm3, nm4, ""))
                 e.pndP := e.pndP and not (pH or pL)
         for m = 0 to 7
             if array.get(pG, m)
@@ -1295,7 +1304,7 @@ f_push(Eng e, int t, bool p1, bool p2, bool p3, bool p4, float xo1, float xh1, f
             bool hi = j < 4
             array<float> qa = aj == 0 ? (hi ? e.nh1 : e.nl1) : aj == 1 ? (hi ? e.nh2 : e.nl2) : aj == 2 ? (hi ? e.nh3 : e.nl3) : (hi ? e.nh4 : e.nl4)
             float vj = aj == 0 ? (p1 ? (hi ? xh1 : xl1) : na) : aj == 1 ? (p2 ? (hi ? xh2 : xl2) : na) : aj == 2 ? (p3 ? (hi ? xh3 : xl3) : na) : (p4 ? (hi ? xh4 : xl4) : na)
-            f_nPush(qa, vj)
+            array.set(e.rn, j, f_nPush(qa, vj, hi))
         if p1
             f_shift(e.h1, xo1, xh1, xl1, xc1)
         if p2
@@ -2078,7 +2087,8 @@ f_hollow(string g) =>
 f_drawPsp(Eng e, PBrk b, color col0) =>
     bool  bear  = b.dir == -1
     bool  part  = pspPartSt != "רגיל" and f_pspPart(e, b)
-    string gl0  = f_glyph(bear)
+    // PSP מגמתי — חץ (▼/▲), מדרגה אחת גדול יותר; PSP רגיל — הצורה שבחרת
+    string gl0  = b.early ? (bear ? "▼" : "▲") : f_glyph(bear)
     string hl   = f_hollow(gl0)
     bool  useH  = part and pspPartSt == "צורה חלולה"
     color col   = col0
