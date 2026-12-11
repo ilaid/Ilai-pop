@@ -137,9 +137,15 @@ export async function askStructured({ system, user, schema, config, maxTokens = 
  * does not have to compute dates itself.
  * Returns { hasRange, start, end, fromWord, task } with "YYYY-MM-DD HH:MM" local times.
  */
-export async function readTimeRange(text, { calendar, now }, config) {
+export async function readTimeRange(text, { calendar, now, hint }, config) {
   const { z } = await import("zod");
   const schema = z.object({
+    intent: z
+      .enum(["summary", "compare", "task", "help", "settings", "other"])
+      .describe(
+        "summary = לסכם / לענות / להכין רשימה מהודעות הקבוצה; compare = להשוות מחירים של רשימת קניות / איפה הכי זול; " +
+          "task = להריץ משימה קבועה (למשל 'תריץ את רשימת הקניות'); help = מה הבוט יודע לעשות; settings = לשנות הגדרות / שאלון; other = כל דבר אחר"
+      ),
     hasRange: z.boolean().describe("האם הבקשה מגדירה מאיזה זמן או מאיזו הודעה להתחיל"),
     start: z.string().nullable().describe('תחילת הטווח, בפורמט "YYYY-MM-DD HH:MM" (00:00 אם לא נאמרה שעה)'),
     end: z.string().nullable().describe('סוף הטווח אם נאמר ("עד ..."), בפורמט "YYYY-MM-DD HH:MM" (23:59 אם לא נאמרה שעה)'),
@@ -148,11 +154,14 @@ export async function readTimeRange(text, { calendar, now }, config) {
   });
   return askStructured({
     system:
-      "אתה מפענח בקשות לבוט וואטסאפ שעובד על הודעות של קבוצה. חלץ מהבקשה את טווח הזמן של ההודעות. " +
+      "אתה מפענח בקשות לבוט וואטסאפ שעובד על הודעות של קבוצה. הבקשה יכולה להיות עם שגיאות כתיב, קיצורים או ניסוח חופשי: הבן את הכוונה. " +
+      "קבע את סוג הבקשה (intent) וחלץ ממנה את טווח הזמן של ההודעות. " +
       'תאריך כמו "5.12" או "5/12" הוא יום 5 בחודש 12. "מיום שבת" / "משבת האחרונה" = תחילת השבת האחרונה שכבר עברה (לפי לוח השנה). ' +
       '"מאתמול" = תחילת אתמול. "השבוע" = 7 הימים האחרונים. אם נאמר רק תאריך בלי "עד", end הוא null. ' +
       "אם בבקשה גם יום וגם תאריך, והם תואמים, השתמש בתאריך. אם אין בבקשה שום זמן או נקודת התחלה, hasRange=false.",
-    user: `עכשיו: ${now}\nלוח שנה (הימים האחרונים):\n${calendar}\n\nהבקשה: ${text}`,
+    user:
+      `עכשיו: ${now}\nלוח שנה (הימים האחרונים):\n${calendar}\n\nהבקשה: ${text}` +
+      (hint ? `\n(אם הבקשה נראית כמו ג'יבריש, ייתכן שהוקלדה במקלדת באנגלית ופירושה: ${hint})` : ""),
     schema,
     config,
     maxTokens: 1000,

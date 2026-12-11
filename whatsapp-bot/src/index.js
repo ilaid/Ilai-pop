@@ -9,6 +9,7 @@ import wweb from "whatsapp-web.js";
 import * as store from "./store.js";
 import { askAboutMessages, explainError, readTimeRange } from "./ai.js";
 import { createShopping } from "./shopping.js";
+import { resolveCommand, fromEnglishLayout } from "./understand.js";
 import { cleanupStaleChrome, updateJarvisNote } from "./health.js";
 
 const { Client, LocalAuth, Poll } = wweb;
@@ -325,9 +326,10 @@ ${P}<כל הוראה אחרת> - למשל: ${P}תכין רשימה של כל מ�
 ${shopping.HELP}`;
 
 async function handleCommand(text, { isGroup, chatId, msg }) {
-  const [rawCmd, ...rest] = text.split(/\s+/);
-  const cmd = (rawCmd || "").toLowerCase();
-  const arg = rest.join(" ").trim();
+  // forgiving: typos, other spellings and the English keyboard reach the right command
+  const resolved = resolveCommand(text);
+  const { cmd, arg } = resolved;
+  text = resolved.text;
 
   if (await shopping.handle(cmd, arg)) return;
 
@@ -400,16 +402,7 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
     default:
       // Anything else is treated as a free-form instruction about the group.
       if (!text) return reply(HELP, chatId, isGroup);
-      {
-        // "!תעשה רשימה מיום שבת 5.12": a request with a start point works on those messages only
-        const r = await understandRange(text);
-        if (r) {
-          const group = targetGroup(isGroup, chatId);
-          if (!group) return reply(noGroupText(), chatId, isGroup);
-          return runSummary(group, r, { instruction: r.rest || "סכם את ההודעות", title: "" }, chatId, isGroup);
-        }
-      }
-      return cmdAsk(text, { isGroup, chatId });
+      return freeRequest(text, { isGroup, chatId });
   }
 }
 
@@ -544,12 +537,39 @@ function parseRange(arg) {
 }
 
 /**
+ * Anything that is not a known command: Claude works out what is wanted
+ * (summary/question, price comparison, run a task, help, settings) and the time range.
+ */
+async function freeRequest(text, { isGroup, chatId }) {
+  const { range, intent, task } = await understandRequest(text);
+  if (intent === "help") return reply(HELP, chatId, isGroup);
+  if (intent === "settings") return shopping.handle("הגדרות", "");
+  if (intent === "compare") {
+    const list = /[,\n]/.test(task || "") && (task || "").length > 15 ? task : ""; // a list written in the request
+    return shopping.handle("השווה", list);
+  }
+  if (intent === "task") {
+    const tasks = scheduledTasks();
+    const t = tasks.find((x) => text.includes(x.name)) || (tasks.length === 1 ? tasks[0] : null);
+    if (t) return runTask(t, { range });
+  }
+  const group = targetGroup(isGroup, chatId);
+  if (!group) return reply(noGroupText(), chatId, isGroup);
+  if (range) return runSummary(group, range, { instruction: range.rest || task || "סכם את ההודעות", title: "" }, chatId, isGroup);
+  return cmdAsk(text, { isGroup, chatId });
+}
+
+async function understandRange(text) {
+  return (await understandRequest(text)).range;
+}
+
+/**
  * Free-text start point ("מיום שבת האחרון", "מ-5.12 עד יום שני", "מההודעה עם חדש"):
  * a quick pattern first, then Claude for anything else. Returns a range or null.
  */
-async function understandRange(text) {
+async function understandRequest(text) {
   const quick = parseRange(text);
-  if (quick && quick.lastN === undefined) return quick;
+  const none = (range = null) => ({ range, intent: "summary", task: range?.rest || text });
   const days = [];
   const today = startOfTodayTs();
   for (let i = 0; i < 21; i++) {
@@ -562,24 +582,27 @@ async function understandRange(text) {
   }
   let r;
   try {
-    r = await readTimeRange(text, { calendar: days.join("\n"), now: fmtLocal(Date.now()) }, config);
+    const hint = /[a-z]/i.test(text) && !/[\u0590-\u05FF]/.test(text) ? fromEnglishLayout(text) : "";
+    r = await readTimeRange(text, { calendar: days.join("\n"), now: fmtLocal(Date.now()), hint }, config);
   } catch (err) {
-    console.error("לא הצלחתי להבין את הזמן בבקשה:", err.message);
-    return quick;
+    console.error("לא הצלחתי להבין את הבקשה:", err.message);
+    return none(quick && quick.lastN === undefined ? quick : null);
   }
-  console.log("טווח מהבקשה:", JSON.stringify(r));
-  if (!r?.hasRange) return quick;
-  if (r.fromWord && !r.start) return { fromWord: r.fromWord, label: `מההודעה האחרונה עם "${r.fromWord}"`, rest: r.task };
+  console.log("הבנתי מהבקשה:", JSON.stringify(r));
+  const out = (range) => ({ range, intent: r.intent, task: r.task });
+  if (quick && quick.lastN === undefined) return out(quick);
+  if (!r.hasRange) return out(null);
+  if (r.fromWord && !r.start) return out({ fromWord: r.fromWord, label: `מההודעה האחרונה עם "${r.fromWord}"`, rest: r.task });
   const toTs = (v) => {
     const m = v && v.match(/^(\d{4})-(\d{1,2})-(\d{1,2})(?:[ T](\d{1,2}):(\d{2}))?/);
     return m ? zonedTs(+m[1], +m[2], +m[3], m[4] ? +m[4] : 0, m[5] ? +m[5] : 0) : undefined;
   };
   const sinceTs = toTs(r.start);
-  if (sinceTs === undefined) return quick;
+  if (sinceTs === undefined) return out(null);
   let untilTs = toTs(r.end);
   if (untilTs !== undefined && !/\d:\d/.test(r.end)) untilTs += 86400e3 - 1; // "עד 8.12" = until the end of that day
   const label = `מ-${fmtLocal(sinceTs).split(",")[0]}` + (untilTs !== undefined ? ` עד ${fmtLocal(untilTs).split(",")[0]}` : "");
-  return { sinceTs, ...(untilTs !== undefined ? { untilTs } : {}), label, rest: r.task };
+  return out({ sinceTs, ...(untilTs !== undefined ? { untilTs } : {}), label, rest: r.task });
 }
 
 const DAY_NAMES = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
@@ -875,17 +898,26 @@ async function runTask(task, { range: override, scheduled = false } = {}) {
   if (override) {
     range = override;
   } else if (task.from) {
-    // from the last message with the word, but never from before the previous list
-    // (if nobody wrote the word this week, the list starts after the previous one)
-    range = { fromWord: task.from, label: `מההודעה האחרונה עם "${task.from}"`, notBefore: prev ?? undefined };
+    // Everything since the previous list; Claude finds where the new list starts,
+    // whatever way it was written ("חדש", "חדשששש", "רשימה חדשה", "קנינו הכל"...).
+    range = {
+      sinceTs: prev ?? Date.now() - 14 * 86400e3,
+      label: prev ? "מאז הרשימה הקודמת" : "14 הימים האחרונים",
+    };
   } else {
     range = (task.range && parseRange(task.range)) || {
       sinceTs: prev ?? Date.now() - 7 * 86400e3,
       label: prev ? "מאז הרשימה הקודמת" : "7 הימים האחרונים",
     };
   }
-  const instruction =
-    (task.instruction || "") + "\nההודעות שקיבלת כבר מתחילות בנקודה הנכונה: השתמש בכולן, גם אם המילה שמסמנת התחלה לא מופיעה.";
+  const marker =
+    task.from && !override
+      ? `\nאיפה מתחילה הרשימה: אם בהודעות יש סימון שמתחילה רשימה חדשה, קח רק מהסימון האחרון ואילך. ` +
+        `הסימון יכול להיכתב בכל צורה ובכל כתיב, למשל "${task.from}", "${task.from}${task.from.slice(-1).repeat(3)}", "${task.from}:", ` +
+        `"רשימה חדשה", "new", או הודעה שאומרת שהכל נקנה / סיימנו קניות. אם אין סימון כזה, קח את כל ההודעות. ` +
+        `בשורה הראשונה של התשובה כתוב: "התחלתי מ: <יום ותאריך ושעה> (<הסימון שמצאת, או: אין סימון, לקחתי הכל>)".`
+      : "\nההודעות שקיבלת כבר מתחילות בנקודה הנכונה: השתמש בכולן.";
+  const instruction = (task.instruction || "") + marker;
   const footer = `\n\n_התחלה לא נכונה? ${P}משימה ${task.name} מאז 02.12 (או מאז אתמול / מאז שישי)_`;
   const list = await runSummary(g, range, { instruction, title: task.name, footer }, myId, false);
   if (scheduled && typeof list === "string") {
