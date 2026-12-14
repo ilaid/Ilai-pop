@@ -1,4 +1,4 @@
-// v9 · 2026-12-11
+// v10 · 2026-12-14
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -54,11 +54,10 @@ hotList = input.string("111,114,141,144,411,414,441,444,222,333", "רצפים ח
 grpPsp = "PSP"
 ymWeak   = input.bool(true, "כלול חולשת נכס 3 (יומי ומעלה)", group = grpPsp)
 wickKill = input.bool(true, "בטל PSP לפי פתיל", tooltip = "כבוי = רק סגירה מעבר לרמה מבטלת.", group = grpPsp)
-pspRule  = input.string("הנכס של הגרף", "מתי PSP נחשב נלקח", options = ["הנכס של הגרף", "שני המכריעים"], group = grpPsp, tooltip = "הנכס של הגרף = ברגע שהנכס שאתה רואה עבר את הקצה של נר הסווינג — גם בנר שעוד לא נסגר. מה שהעין רואה.\nשני המכריעים = כמו ב-ADI: 1 וגם 2 (בזוג: 3 וגם 4) צריכים לעבור, בסגירת נר.\nכשהגרף הוא לא אחד מנכסי השבירה — תמיד שני המכריעים.")
 pspDepth = input.int(5, "כמה PSP לזכור לכל מסגרת", minval = 1, maxval = 10, group = grpPsp)
 pspBoth  = input.bool(true, "נר שהוא גם סווינג היי וגם סווינג לואו — שני PSP", group = grpPsp, tooltip = "דלוק: נר כזה יוצר שני PSP נפרדים — לעליות (על השפל) ולירידות (על השיא). כל אחד חי ונלקח לבד.\nכבוי (כמו ב-ADI): רק אחד — לפי מספר הנכסים שעשו סווינג בכל צד, ובשוויון לירידות.")
 pspPartSt = input.string("צורה חלולה", "PSP שנכס אחר כבר לקח", options = ["צורה חלולה", "רגיל"], group = grpPsp, tooltip = "PSP שעדיין חי (הנכס של הגרף לא לקח אותו), אבל נכס אחר שבשבירה כבר עבר את הקצה של נר הסווינג אצלו.\nצורה חלולה: ● ← ○, ■ ← □, ◆ ← ◇, ★ ← ☆, ▲ ← △ — באותו צבע ובאותו חוזק של PSP רגיל.")
-pspNames   = input.bool(true, "PSP — כתוב באיזה נכס הנר הוא סווינג", group = grpPsp, tooltip = "כתב קטן ליד הסימון: הנכסים שבהם נר ה-PSP הוא סווינג (ב-PSP מגמתי — שבהם הוא הקצה של הריצה).\nPSP מגמתי (מיידי) מסומן באותה צורה, מדרגה אחת גדול יותר.")
+pspNames   = input.bool(false, "PSP — כתוב באיזה נכס הנר הוא סווינג", group = grpPsp, tooltip = "כתב קטן ליד הסימון: הנכסים שבהם נר ה-PSP הוא סווינג (ב-PSP מגמתי — שבהם הוא הקצה של הריצה).\nPSP מגמתי (מיידי) מסומן באותה צורה, מדרגה אחת גדול יותר.")
 pspLegK    = input.float(3.0, "PSP מגמתי — גודל רגל מינימלי (× נר ממוצע)", minval = 0.5, maxval = 20, step = 0.5, group = grpPsp)
 pspEarly   = input.bool(true, "PSP מיידי בסווינג מגמה (ניסוי)", group = grpPsp, tooltip = "PCP שהנר שלו הוא הקצה של רגל גדולה (באחד הנכסים), לפי מבנה הגרף: הרגל היא כל מה שקרה מאז שהמחיר היה לאחרונה מעבר לנר, והיא לפחות K פעמים הנר הממוצע שלה. בלי ספירת נרות. תיקונים באמצע מותרים; גם סוף של תיקון גדול נחשב. נרשם כ-PSP חי כבר בסגירה שלו, מסומן בחץ. אם הנר הבא לוקח את הקצה — מתבטל כרגיל. לא ב-1m.")
 livePend = input.bool(true, "Fill שנבנית בנר שעוד לא נסגר (בעמודת ה-PCP)", group = grpPsp, tooltip = "בעמודת ה-PCP: ◦▼F2 — Fill שהייתה נרשמת אם הנר היה נסגר עכשיו (חדשה, או עלייה בדרגה). נעלמת אם הנר נסגר בלי שבירה.")
@@ -845,8 +844,10 @@ f_kill(PBrk b, float nH, float nL, float eH, float eL, float yH, float yL) =>
         b.ym   := na
         b.part := true
     // אין יותר סווינג באף נכס: כל הנכסים שבהם הנר היה סווינג כבר לקחו את הקצה
-    bool swGone = (b.swA or b.swB or b.swC) and (not b.swA or na(b.nq)) and (not b.swB or na(b.es)) and (not b.swC or na(b.ym))
-    (na(b.nq) and na(b.es)) or swGone
+    bool hasM   = b.swA or b.swB or b.swC
+    bool swGone = hasM and (not b.swA or na(b.nq)) and (not b.swB or na(b.es)) and (not b.swC or na(b.ym))
+    // PSP חי כל עוד אחד הנכסים שבהם הנר היה סווינג שומר על הקצה שלו. (בלי מידע — שני המכריעים)
+    hasM ? swGone : (na(b.nq) and na(b.es))
 
 f_holds(PBrk b) =>
     string w = ""
@@ -1292,13 +1293,14 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 array.set(tLa, a, lgL)
             if xP or xYm or xYw
                 bool yIn = xYm or xYw
-                bool tH  = array.get(tHa, 0) or array.get(tHa, 1) or array.get(tHa, 2)
-                bool tL  = array.get(tLa, 0) or array.get(tLa, 1) or array.get(tLa, 2)
+                // נכס 3 נחשב בשלישייה רק כשהוא חלק מהדיברגנס
+                bool tH  = array.get(tHa, 0) or array.get(tHa, 1) or (yIn and array.get(tHa, 2))
+                bool tL  = array.get(tLa, 0) or array.get(tLa, 1) or (yIn and array.get(tLa, 2))
                 eW := xYw
                 array.set(pG, 4, tH and (pspBoth or not tL))
                 array.set(pG, 5, tL and (pspBoth or not tH))
-                array.set(pS, 4, f_nms(array.get(tHa, 0), array.get(tHa, 1), array.get(tHa, 2), nm1, nm2, nm3))
-                array.set(pS, 5, f_nms(array.get(tLa, 0), array.get(tLa, 1), array.get(tLa, 2), nm1, nm2, nm3))
+                array.set(pS, 4, f_nms(array.get(tHa, 0), array.get(tHa, 1), yIn and array.get(tHa, 2), nm1, nm2, nm3))
+                array.set(pS, 5, f_nms(array.get(tLa, 0), array.get(tLa, 1), yIn and array.get(tLa, 2), nm1, nm2, nm3))
                 array.set(pM, 4, f_msk(f_upH(q1), f_upH(q2), yIn and f_upH(q3)))
                 array.set(pM, 5, f_msk(f_dnL(q1), f_dnL(q2), yIn and f_dnL(q3)))
                 e.pnd := e.pnd and not (tH or tL)
@@ -1313,7 +1315,7 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 array.set(pM, 7, f_msk(f_dnL(q3), f_dnL(q4), false))
                 e.pndP := e.pndP and not (pH or pL)
         for m = 0 to 7
-            if array.get(pG, m)
+            if array.get(pG, m) and array.get(pM, m) > 0
                 bool cur = m >= 4
                 bool pr  = m % 4 >= 2
                 f_addPsp(e, pr, m % 2 == 0, pr ? false : (cur ? eW : nW), pr ? q3 : q1, pr ? q4 : q2, q3, qc, lf, cur ? t : tMid, cur ? cq1 : q1Mid, t, cur, array.get(pS, m), array.get(pM, m))
@@ -1774,7 +1776,6 @@ type Cand
 // וגם: שני המכריעים כבר לקחו את הקצה שלהם בנר שעוד לא נסגר — אין סווינג באף נכס,
 // ה-PSP כבר לא קיים (לא מחכים לסגירה).
 f_pspGone(Eng e, PBrk b) =>
-    bool ownR = pspRule == "הנכס של הגרף" and cA >= 0
     int  aN   = b.pair ? 2 : 0
     int  aE   = b.pair ? 3 : 1
     float rN  = b.dir == -1 ? array.get(e.rH, aN) : array.get(e.rL, aN)
@@ -1785,7 +1786,7 @@ f_pspGone(Eng e, PBrk b) =>
     bool tB   = na(b.es) or f_taken(b.es, b.dir, rE, rE)
     bool tC   = na(b.ym) or f_taken(b.ym, b.dir, rY, rY)
     bool swG  = (b.swA or b.swB or b.swC) and (not b.swA or tA) and (not b.swB or tB) and (not b.swC or tC)
-    both or swG or (ownR and (na(b.own) or (wickKill and (b.dir == -1 ? array.get(e.rH, cA) > b.own : array.get(e.rL, cA) < b.own))))
+    (b.swA or b.swB or b.swC) ? swG : both
 
 // מיכל המנוע עדיין חי (מתחת לגרף — תמיד: הוא כבר צעד עד תת-הנר האחרון)
 f_live(Eng e) => e.started and (e.cls < tfClass or e.lifeId == f_lifeOf(e.cls, time))
@@ -2073,7 +2074,7 @@ f_drawSS(Eng e, Cand c, bool dim) =>
             float y1  = isBull ? p1 - pad - sh : p1 + pad + sh
             float y2  = isBull ? p2 - pad - sh : p2 + pad + sh
             array.push(dLn, line.new(b1, y1, b2, y2, xloc = xloc.bar_time, color = col, width = 1))
-        string txt = (c.qTop != "" ? c.qTop + "\n" : "") + f_cycName(e.cls) + " " + (isH ? "HSSMT" : "SSMT") + " · " + f_assets(lb)
+        string txt = (c.qTop != "" ? c.qTop + "\n" : "") + (isH ? "HSSMT" : "SSMT") + " · " + f_assets(lb)
         // כמה תוויות כבר יושבות על אותו נר באותו צד — מזיזים את הזאת מעליהן/מתחתן
         int nSt = 0
         for [i, tt] in ssLT
@@ -2081,8 +2082,13 @@ f_drawSS(Eng e, Cand c, bool dim) =>
                 nSt += 1
         array.push(ssLT, b2)
         array.push(ssLU, isBull)
-        string pad = str.repeat("\n", nSt * 3)
-        array.push(dLb, label.new(b2, close, isBull ? "\n" + pad + txt : txt + "\n" + pad, xloc = xloc.bar_time, yloc = isBull ? yloc.belowbar : yloc.abovebar, style = label.style_none, textcolor = col, size = lblSize, textalign = text.align_center))
+        // על נכס הגרף: לפי מחיר, מעבר לאזור של סימוני ה-PSP, וכל תווית נוספת עוד הלאה
+        if onCh
+            float off = nz(atrCh) * (pspGap / 100.0 + 0.9 + 0.9 * nSt)
+            array.push(dLb, label.new(b2, isBull ? p2 - off : p2 + off, txt, xloc = xloc.bar_time, yloc = yloc.price, style = isBull ? label.style_label_up : label.style_label_down, color = color.new(color.black, 100), textcolor = col, size = lblSize, textalign = text.align_center))
+        else
+            string pad = str.repeat("\n", nSt * 3)
+            array.push(dLb, label.new(b2, close, isBull ? "\n" + pad + txt : txt + "\n" + pad, xloc = xloc.bar_time, yloc = isBull ? yloc.belowbar : yloc.abovebar, style = label.style_none, textcolor = col, size = lblSize, textalign = text.align_center))
         // שרשרת: אחורה, כל עוד תת-המחזור הקודם נשבר ע"י זה שאחריו באותו כיוון —
         // קו לכל זוג (i → i+1) על נכס הגרף, עם הרצף שלו מתחת/מעל
         if ssChain and onCh and showLine
@@ -2138,7 +2144,7 @@ f_drawPsp(Eng e, PBrk b, color col0) =>
     string hl   = f_hollow(gl0)
     bool  useH  = part and pspPartSt == "צורה חלולה"
     color col   = col0
-    string tip = "PSP " + (bear ? "▼ " : "▲ ") + f_holds(b) + " · " + str.format_time(e.cls >= 6 ? b.born + 21600000 : b.born, e.cls >= 6 ? "dd.MM" : "HH:mm", TZ)
+    string tip = "PSP " + (b.early ? "מגמתי " : "") + (bear ? "▼ " : "▲ ") + (b.sw != "" ? "סווינג ב-" + b.sw + " · " : "") + f_holds(b) + " · " + str.format_time(e.cls >= 6 ? b.born + 21600000 : b.born, e.cls >= 6 ? "dd.MM" : "HH:mm", TZ)
     float gap  = nz(atrCh) * pspGap / 100.0
     string qN  = f_qsNum(e.cls, b.born)
     string gl1 = useH ? hl : gl0
@@ -2153,18 +2159,15 @@ f_drawPsp(Eng e, PBrk b, color col0) =>
             kSt += 1
     array.push(psLT, b.born)
     array.push(psLU, bear)
-    string pG = str.repeat("\n", kSt * 2)
-    string pN = str.repeat("\n", kSt * 4)
-    gl := bear ? gl + pG : pG + gl
-    // הנכסים שבהם הנר הוא סווינג — כתב קטן, בצד הרחוק מהנר (מעל הסימון ב-▼, מתחתיו ב-▲)
-    string nTx = pspNames and b.sw != "" ? (bear ? b.sw + "\n\n\n" + pN : "\n\n\n" + pN + b.sw) : ""
+    // סימון אחד לכל PSP. הנכסים שבהם הנר סווינג — בשורה קטנה מתחת לסימון (אופציה) ובריחוף.
+    // כמה PSP על אותו נר — כל אחד מוזז במחיר הלאה מהנר, לא שורות ריקות.
+    gl := pspNames and b.sw != "" ? (bear ? b.sw + "\n" + gl : gl + "\n" + b.sw) : gl
     if na(b.mkY)
-        array.push(dLb, label.new(b.born, close, gl, xloc = xloc.bar_time, yloc = bear ? yloc.abovebar : yloc.belowbar, style = label.style_none, textcolor = col, size = sz, tooltip = tip))
-        array.push(dLb, label.new(b.born, close, nTx, xloc = xloc.bar_time, yloc = bear ? yloc.abovebar : yloc.belowbar, style = label.style_none, textcolor = col, size = size.tiny))
+        array.push(dLb, label.new(b.born, close, bear ? gl + str.repeat("\n", kSt * 3) : str.repeat("\n", kSt * 3) + gl, xloc = xloc.bar_time, yloc = bear ? yloc.abovebar : yloc.belowbar, style = label.style_none, textcolor = col, size = sz, tooltip = tip))
     else
-        float yG = bear ? b.mkY + gap : b.mkY - gap
+        float st = nz(atrCh) * 0.6 * kSt
+        float yG = bear ? b.mkY + gap + st : b.mkY - gap - st
         array.push(dLb, label.new(b.born, yG, gl, xloc = xloc.bar_time, yloc = yloc.price, style = bear ? label.style_label_down : label.style_label_up, color = color.new(color.black, 100), textcolor = col, size = sz, tooltip = tip))
-        array.push(dLb, label.new(b.born, yG, nTx, xloc = xloc.bar_time, yloc = yloc.price, style = bear ? label.style_label_down : label.style_label_up, color = color.new(color.black, 100), textcolor = col, size = size.tiny))
     0
 
 // ניסוי — מסגרת גבוהה גוברת על נמוכה, לכל שבירה בנפרד:
