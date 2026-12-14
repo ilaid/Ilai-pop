@@ -1,4 +1,4 @@
-// v10 · 2026-12-14
+// v11 · 2026-12-14
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -1768,6 +1768,7 @@ type Cand
     bool   inQ1 = false
     string qTop = ""        // SSMT: שורת ה-QS לתווית
     int    hs   = 0         // SSMT: 2 = HSSMT · 1 = SSMT
+    bool   er   = false     // PSP מגמתי (מיידי)
     int    shT  = 0         // השעה שמוצגת בצד: PSP — נר הסווינג; השאר — נר השבירה
     int    t0   = 0         // Fill: הרישום הראשון — מוצג לפני החץ כשהדרגה עלתה אחר כך
 
@@ -1874,7 +1875,7 @@ f_cands(Eng e) =>
                         PBrk b = array.get(st, i)
                         if not found and b.dir == pdir and not f_pspGone(e, b)
                             found := true
-                            array.push(out, Cand.new(typ = 2, dir = pdir, pair = s == 1, seq = b.seq, t = b.regT, tx = "P" + (s == 1 ? pairTag : ""), ix = i, inQ1 = b.inQ1, shT = b.born))
+                            array.push(out, Cand.new(typ = 2, dir = pdir, pair = s == 1, seq = b.seq, t = b.regT, tx = "P" + (s == 1 ? pairTag : ""), ix = i, inQ1 = b.inQ1, shT = b.born, er = b.early))
     out
 
 // HSSMT חזקה מ-SSMT: SSMT לא קובעת כיוון כשיש HSSMT חיה בכיוון ההפוך באותה
@@ -1932,17 +1933,22 @@ f_latest(array<Cand> cs) =>
         int  ld  = array.get(cs, li).dir
         bool tie = false
         int  pi  = -1
+        int  hsD = 0
+        bool erT = false
         for i = 0 to n - 1
             Cand c = array.get(cs, i)
             if f_elig(cs, c)
-                if f_ev(c) == lt and c.dir != ld
-                    tie := true
+                tie := tie or (f_ev(c) == lt and c.dir != ld)
+                hsD := f_ev(c) == lt and c.typ == 1 and c.hs == 2 ? c.dir : hsD
+                erT := erT or (f_ev(c) == lt and c.typ == 2 and c.er)
                 if f_ev(c) < lt
                     if pi < 0
                         pi := i
                     else if f_newer(c, array.get(cs, pi))
                         pi := i
-        int pd = tie and pi >= 0 ? array.get(cs, pi).dir : ld
+        // PSP מגמתי מול HSSMT הפוכה באותו נר — ה-HSSMT מנצחת (המגמתי נרשם לפני אישור)
+        bool hsWin = tie and hsD != 0 and erT
+        int pd = hsWin ? hsD : tie and pi >= 0 ? array.get(cs, pi).dir : ld
         int bi = -1
         for i = 0 to n - 1
             Cand c = array.get(cs, i)
@@ -2110,7 +2116,15 @@ f_drawSS(Eng e, Cand c, bool dim) =>
                         float pd = atrCh * linePad
                         array.push(dLn, line.new(t1, isBull ? q1 - pd : q1 + pd, t2, isBull ? q2 - pd : q2 + pd, xloc = xloc.bar_time, color = col, width = 1))
                         string cT = (qsUseCls(e.cls) ? f_qsChain(sc, t1) + "-" + f_qsChain(sc, t2) : (hh ? "H" : "S")) + (pNm != "" ? " · " + pNm : "")
-                        array.push(dLb, label.new(t2, close, isBull ? "\n" + cT : cT + "\n", xloc = xloc.bar_time, yloc = isBull ? yloc.belowbar : yloc.abovebar, style = label.style_none, textcolor = col, size = size.tiny, textalign = text.align_center))
+                        // ליד סוף הקו של השרשרת, לפי מחיר; אם כבר יש תווית על הנר הזה — הלאה ממנה
+                        int nC = 0
+                        for [ci, ct] in ssLT
+                            if ct == t2 and array.get(ssLU, ci) == isBull
+                                nC += 1
+                        array.push(ssLT, t2)
+                        array.push(ssLU, isBull)
+                        float oc = pd + nz(atrCh) * (0.2 + 0.9 * nC)
+                        array.push(dLb, label.new(t2, isBull ? q2 - oc : q2 + oc, cT, xloc = xloc.bar_time, yloc = yloc.price, style = isBull ? label.style_label_up : label.style_label_down, color = color.new(color.black, 100), textcolor = col, size = size.tiny, textalign = text.align_center))
                     jj := ii
                     ii -= 1
                     nS += 1
@@ -2150,8 +2164,8 @@ f_drawPsp(Eng e, PBrk b, color col0) =>
     string gl1 = useH ? hl : gl0
     // מספר ה-QS — בצד הרחוק מהנר (מעל ב-▼, מתחת ב-▲)
     string gl  = qN == "" ? gl1 : bear ? qN + "\n" + gl1 : gl1 + "\n" + qN
-    // PSP מגמתי — אותו סימון, מדרגה אחת גדול יותר (שינוי עדין)
-    string sz  = b.early ? (pspSize == "tiny" ? size.small : pspSize == "small" ? size.normal : pspSize == "normal" ? size.large : size.huge) : pspSize
+    // PSP רגיל — הכי קטן (גם הכיתוב שלו); PSP מגמתי — בגודל שבחרת
+    string sz  = b.early ? pspSize : size.tiny
     // כמה PSP כבר על אותו נר באותו צד (שלישייה וזוג) — הזה זז הלאה מהנר, לא עליהם
     int kSt = 0
     for [i, tt] in psLT
