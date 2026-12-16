@@ -539,7 +539,30 @@ function parseRange(arg) {
  * (summary/question, price comparison, run a task, help, settings) and the time range.
  */
 async function freeRequest(text, { isGroup, chatId }) {
-  const { range, intent, task } = await understandRequest(text);
+  const understood = await understandRequest(text);
+  const { range, task } = understood;
+  let { intent } = understood;
+  // a price comparison only when prices are really asked for; "תעשה רשימה" is a list
+  if (intent === "compare" && !/השוו|השווא|מחיר|זול|יקר|סניף|לחסוך|חיסכון|כמה עולה|עלות/.test(text)) {
+    intent = /רשימ|קניות/.test(text) ? "list" : "summary";
+  }
+  // "בקבוצה של בום": the group named in the request
+  let named = null;
+  if (understood.group) {
+    const found = matchByName(store.watchedGroups(), understood.group);
+    if (found.length === 1) named = found[0];
+    else if (found.length > 1) {
+      return reply(`על איזו קבוצה? ${found.map((g) => `"${g.name}"`).join(" או ")}`, chatId, isGroup);
+    } else {
+      const all = store.watchedGroups();
+      return reply(
+        `הקבוצה "${understood.group}" לא במעקב. הוסף אותה עם ${P}הוסף ${understood.group}` +
+          (all.length ? `\nבמעקב עכשיו: ${all.map((g) => g.name).join(", ")}` : ""),
+        chatId,
+        isGroup
+      );
+    }
+  }
   if (intent === "help") return reply(HELP, chatId, isGroup);
   if (intent === "settings") return shopping.handle("הגדרות", "");
   if (intent === "compare") {
@@ -549,14 +572,14 @@ async function freeRequest(text, { isGroup, chatId }) {
   if (intent === "task" || intent === "list") {
     const tasks = scheduledTasks();
     const t = tasks.find((x) => text.includes(x.name)) || (tasks.length === 1 ? tasks[0] : null);
-    if (t) return runTask(t, { range, userText: text });
+    if (t) return runTask(t, { range, userText: text, group: named });
   }
-  const group = targetGroup(isGroup, chatId);
+  const group = named || targetGroup(isGroup, chatId);
   if (!group) return reply(noGroupText(), chatId, isGroup);
   if (range) {
     return runSummary(group, range, { instruction: exactly(text), title: "", findStart: intent === "list", userText: text }, chatId, isGroup);
   }
-  return cmdAsk(text, { isGroup, chatId });
+  return cmdAsk(text, { isGroup, chatId, group });
 }
 
 async function understandRange(text) {
@@ -569,7 +592,7 @@ async function understandRange(text) {
  */
 async function understandRequest(text) {
   const quick = parseRange(text);
-  const none = (range = null) => ({ range, intent: "summary", task: range?.rest || text });
+  const none = (range = null) => ({ range, intent: "summary", task: range?.rest || text, group: null });
   const days = [];
   const today = startOfTodayTs();
   for (let i = 0; i < 21; i++) {
@@ -589,7 +612,7 @@ async function understandRequest(text) {
     return none(quick && quick.lastN === undefined ? quick : null);
   }
   console.log("הבנתי מהבקשה:", JSON.stringify(r));
-  const out = (range) => ({ range, intent: r.intent, task: r.task });
+  const out = (range) => ({ range, intent: r.intent, task: r.task, group: r.group || null });
   if (quick && quick.lastN === undefined) return out(quick);
   if (!r.hasRange) return out(null);
   if (r.fromWord && !r.start) return out({ fromWord: r.fromWord, label: `מההודעה האחרונה עם "${r.fromWord}"`, rest: r.task });
@@ -809,8 +832,8 @@ async function runSummary(group, range, opts, chatId, isGroup) {
   }
 }
 
-async function cmdAsk(question, { isGroup, chatId }) {
-  const group = targetGroup(isGroup, chatId);
+async function cmdAsk(question, { isGroup, chatId, group: named = null }) {
+  const group = named || targetGroup(isGroup, chatId);
   if (!group) return reply(noGroupText(), chatId, isGroup);
   const msgs = selectMessages(group.id, { sinceTs: 0 });
   if (!msgs.length) return reply(`אין עדיין הודעות שמורות מ*${group.name}*.`, chatId, isGroup);
@@ -905,8 +928,8 @@ function exactly(text) {
   );
 }
 
-async function runTask(task, { range: override, scheduled = false, userText = "" } = {}) {
-  const g = matchByName(store.watchedGroups(), task.group)[0];
+async function runTask(task, { range: override, scheduled = false, userText = "", group = null } = {}) {
+  const g = group || matchByName(store.watchedGroups(), task.group)[0];
   if (!g) {
     return sendToMe(
       `לא הצלחתי להריץ את המשימה "${task.name}": הקבוצה "${task.group}" לא במעקב.\n` +
