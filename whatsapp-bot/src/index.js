@@ -9,7 +9,7 @@ import wweb from "whatsapp-web.js";
 import * as store from "./store.js";
 import { askAboutMessages, explainError, readTimeRange, findListStart } from "./ai.js";
 import { createShopping } from "./shopping.js";
-import { resolveCommand, fromEnglishLayout } from "./understand.js";
+import { resolveCommand, fromEnglishLayout, matchByName } from "./understand.js";
 import { cleanupStaleChrome, updateJarvisNote } from "./health.js";
 
 const { Client, LocalAuth, Poll } = wweb;
@@ -52,7 +52,7 @@ const shopping = createShopping({
   },
   async addGroup(name) {
     await cmdAdd(name, { isGroup: false, chatId: myId });
-    return store.watchedGroups().find((g) => g.name === name) || store.watchedGroups().find((g) => g.name.includes(name)) || null;
+    return matchByName(store.watchedGroups(), name)[0] || null;
   },
 });
 
@@ -413,21 +413,19 @@ async function cmdAdd(arg, { isGroup, chatId, msg }) {
   } else {
     if (!arg) return reply(`כתוב את שם הקבוצה: ${P}הוסף <שם>`, chatId, isGroup);
     const chats = await client.getChats();
-    const matches = chats.filter((c) => c.isGroup && c.name?.includes(arg));
-    if (matches.length === 0) return reply(`לא מצאתי קבוצה ששמה מכיל "${arg}".`, chatId, isGroup);
-    if (matches.length > 1) {
-      const exact = matches.find((c) => c.name === arg);
-      if (!exact) {
-        return reply(
-          `מצאתי כמה קבוצות, תהיה יותר מדויק:\n${matches.map((c) => `• ${c.name}`).join("\n")}`,
-          chatId,
-          isGroup
-        );
-      }
-      chat = exact;
-    } else {
-      chat = matches[0];
+    // loose match: "קניות בום" finds "קניות בבום", spaces / emoji / repeated letters don't matter
+    const matches = matchByName(chats.filter((c) => c.isGroup && c.name), arg);
+    if (matches.length === 0) {
+      return reply(`לא מצאתי קבוצה בשם "${arg}". נסה חלק אחר מהשם, כמו שהוא מופיע בוואטסאפ.`, chatId, isGroup);
     }
+    if (matches.length > 1) {
+      return reply(
+        `מצאתי כמה קבוצות, איזו מהן? כתוב את השם כמו כאן:\n${matches.map((c) => `• ${c.name}`).join("\n")}`,
+        chatId,
+        isGroup
+      );
+    }
+    chat = matches[0];
   }
 
   const id = chat.id._serialized;
@@ -481,7 +479,7 @@ function findWatched(arg) {
   const groups = store.watchedGroups();
   if (!arg) return null;
   if (/^\d+$/.test(arg)) return groups[Number(arg) - 1] || null;
-  return groups.find((g) => g.name === arg) || groups.find((g) => g.name.includes(arg)) || null;
+  return matchByName(groups, arg)[0] || null;
 }
 
 /** Which group a command refers to: the group it was written in, else the selected one. */
@@ -908,8 +906,7 @@ function exactly(text) {
 }
 
 async function runTask(task, { range: override, scheduled = false, userText = "" } = {}) {
-  const g = store.watchedGroups().find((x) => x.name === task.group) ||
-    store.watchedGroups().find((x) => x.name.includes(task.group));
+  const g = matchByName(store.watchedGroups(), task.group)[0];
   if (!g) {
     return sendToMe(
       `לא הצלחתי להריץ את המשימה "${task.name}": הקבוצה "${task.group}" לא במעקב.\n` +

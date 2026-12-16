@@ -98,3 +98,35 @@ export function resolveCommand(text) {
   const canon = matchCommand(first);
   return { cmd: canon || first.toLowerCase(), arg: rest.join(" ").trim(), text: t, known: Boolean(canon) };
 }
+
+/** Group names compared loosely: spaces, emoji, final letters and repeated letters don't matter. */
+function normName(s) {
+  return norm(String(s || "").replace(/\s+/g, ""));
+}
+
+/**
+ * Find items by a loosely written name ("קניות בום" finds "קניות בבום",
+ * "קניות" finds "קניותתתתת"). Returns the matches, best first:
+ * exact name, then same name loosely, then contains, then every word ~matches.
+ */
+export function matchByName(items, query, nameOf = (x) => x.name) {
+  const q = String(query || "").trim();
+  if (!q) return [];
+  const exact = items.filter((x) => nameOf(x) === q);
+  if (exact.length) return exact;
+  const nq = normName(q);
+  if (!nq) return [];
+  const same = items.filter((x) => normName(nameOf(x)) === nq);
+  if (same.length) return same;
+  const contains = items.filter((x) => normName(nameOf(x)).includes(nq));
+  if (contains.length) return contains;
+  const words = q.split(/\s+/).map(norm).filter((w) => w.length >= 2);
+  return items.filter((x) => {
+    const nameWords = String(nameOf(x) || "").split(/\s+/).map(norm).filter(Boolean);
+    const whole = normName(nameOf(x));
+    return (
+      words.length &&
+      words.every((w) => whole.includes(w) || nameWords.some((n) => distance(w, n) <= (w.length >= 5 ? 2 : 1)))
+    );
+  });
+}
