@@ -1,4 +1,4 @@
-// v12 · 2026-12-16
+// v13 · 2026-12-16
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -97,8 +97,7 @@ offFade    = input.int(60, "שקיפות ממתינה (✗)", minval = 0, maxval
 tblSz      = input.string("small", "גודל הטבלה (טקסט)", options = ["tiny", "small", "normal", "large"], group = grpCor, tooltip = "tiny = הכי קטן ש-TradingView מאפשר.")
 tblStyle   = input.string("רך", "טבלה — סגנון", options = ["רך", "מסגרת"], group = grpCor, tooltip = "רך = בלי מסגרת, בלי קווים ובלי רקע — כמו שורות ה-TMO/TWO: טקסט בלבד, כותרות ושמות המסגרות באפור.\nמסגרת = הטבלה המודפסת: קווים שחורים ורקע אטום.")
 tblHdr     = input.bool(true, "טבלה — שורת כותרות", group = grpCor)
-tblSum     = input.bool(true, "טבלה — שורת סיכום (אילו מסגרות מסכימות)", group = grpCor, tooltip = "שורה בראש הטבלה: ▲ המסגרות השוריות · ▼ הדוביות. כשכולן באותו כיוון — בצבע הכיוון.")
-focusOn    = input.bool(true, "גרף — מצב מיקוד (רק הפעילות)", group = grpVis, tooltip = "דלוק = על הגרף רק השבירות הפעילות של מסגרת הגרף. הנגדיות (✗) — רק בטבלה.\nכבוי = גם PSP ממתינים מצוירים, דהויים.")
+ageMode    = input.string("דהויות", "גרף — שבירות פעילות ישנות יותר", options = ["דהויות", "רק האחרונה מכל סוג"], group = grpVis, tooltip = "דהויות = כל שבירה פעילה ישנה יותר שקופה יותר (לפי הדהייה למטה).\nרק האחרונה מכל סוג = על הגרף רק ה-Fill, ה-SSMT וה-PSP הפעילים האחרונים; השאר בטבלה.")
 ageFade    = input.int(20, "גרף — דהייה לפי גיל (לכל שבירה ישנה יותר)", minval = 0, maxval = 40, group = grpVis, tooltip = "השבירה האחרונה בצבע מלא; כל שבירה ישנה יותר שקופה יותר בכמה שבחרת (עד 70). 0 = בלי דהייה.")
 tblDir     = input.bool(false, "טבלה — עמודת כיוון", group = grpCor, tooltip = "כבוי = הכיוון נקרא מהצבע של הפעילות. כשהכיוון בא ממסגרת גבוהה (אין למסגרת שבירה פעילה משלה) — בעמודת הפעילות כתוב למשל ▼ (15m).")
 tblOppAll  = input.bool(true, "טבלה — כל הנגדיות", group = grpCor, tooltip = "דלוק = כל הנגדיות החיות, מקובצות לפי כיוון (▼F1 F2 P · ▲S).\nכבוי = רק האחרונה מכל סוג.")
@@ -2292,20 +2291,30 @@ if barstate.islast
         bool peekNow = peekOn and timenow - bootT <= peekSec * 1000
         // הזמנים של כל מה שמצויר כפעיל — לדירוג הגיל (החדשה ביותר = 0)
         array<int> aT = array.new_int()
+        array<int> aF = array.new_int()
+        array<int> aS = array.new_int()
+        array<int> aP = array.new_int()
         for c in cc
             if c.typ != 2 and ld != 0 and f_act(c, tfClass, ld)
                 array.push(aT, f_ev(c))
+                array.push(c.typ == 0 ? aF : aS, f_ev(c))
         if f_live(eCh)
             for s = 0 to 1
                 array<PBrk> sq = s == 0 ? eCh.pT : eCh.pP
                 for b in sq
                     if not f_pspGone(eCh, b) and b.dir == ld and (array.get(ownC, tfClass) or not f_suppT(b.dir, b.born, tfClass))
                         array.push(aT, b.born)
+                        array.push(aP, b.born)
         // מהחדש לישן: המקום ברשימה = כמה שבירות חדשות יותר
         array.sort(aT, order.descending)
+        bool onlyNew = ageMode == "רק האחרונה מכל סוג"
+        int  lF = array.size(aF) > 0 ? array.max(aF) : 0
+        int  lS = array.size(aS) > 0 ? array.max(aS) : 0
+        int  lP = array.size(aP) > 0 ? array.max(aP) : 0
         for c in cc
             bool act = ld != 0 and f_act(c, tfClass, ld)
-            if act or peekNow
+            bool newest = f_ev(c) >= (c.typ == 0 ? lF : lS)
+            if (act and (newest or not onlyNew)) or peekNow
                 gFade := math.min(70, math.max(0, array.indexof(aT, f_ev(c))) * ageFade)
                 if c.typ == 0
                     f_drawFill(eCh, c, not act)
@@ -2319,7 +2328,7 @@ if barstate.islast
                 array<PBrk> st = s == 0 ? eCh.pT : eCh.pP
                 for b in st
                     bool pa = b.dir == ld and (array.get(ownC, tfClass) or not f_suppT(b.dir, b.born, tfClass))
-                    if not f_pspGone(eCh, b) and (pa or not focusOn or peekNow)
+                    if not f_pspGone(eCh, b) and (not (pa and onlyNew) or b.born >= lP or peekNow)
                         color pc = f_colP(b)
                         f_drawPsp(eCh, b, pa ? color.new(pc, math.min(70, math.max(0, array.indexof(aT, b.born)) * ageFade)) : color.new(pc, pspOffT))
 
@@ -2375,21 +2384,6 @@ if barstate.islast
         color hBg = soft ? none : chart.bg_color
         color cBg = soft ? none : chart.bg_color
         int   row = 0
-        // שורת סיכום: אילו מסגרות שוריות ואילו דוביות
-        if tblSum
-            string sU = ""
-            string sD = ""
-            for cls = 8 to 1
-                for k = 0 to array.size(allEng) - 1
-                    if f_useE(k) and array.get(allEng, k).cls == cls
-                        int d0 = array.get(effD, k)
-                        sU := d0 == 1 ? sU + (sU == "" ? "" : " ") + f_clsName(cls) : sU
-                        sD := d0 == -1 ? sD + (sD == "" ? "" : " ") + f_clsName(cls) : sD
-            string sT = (sU != "" ? "▲ " + sU : "") + (sU != "" and sD != "" ? "   " : "") + (sD != "" ? "▼ " + sD : "")
-            color  sC = sD == "" and sU != "" ? colBull : sU == "" and sD != "" ? colBear : chart.fg_color
-            table.cell(cTb2, 0, row, sT, text_color = sC, text_size = tblSz, bgcolor = hBg, text_halign = text.align_left)
-            table.merge_cells(cTb2, 0, row, 7, row)
-            row += 1
         if tblHdr
             array<string> hd = array.from("", "כיוון", "פעילות", "נגדיות", "PCP")
             for i = 0 to 4
