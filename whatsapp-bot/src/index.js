@@ -7,7 +7,7 @@ import fs from "node:fs";
 import qrcode from "qrcode-terminal";
 import wweb from "whatsapp-web.js";
 import * as store from "./store.js";
-import { askAboutMessages, explainError, readTimeRange } from "./ai.js";
+import { askAboutMessages, explainError, readTimeRange, findListStart } from "./ai.js";
 import { createShopping } from "./shopping.js";
 import { resolveCommand, fromEnglishLayout } from "./understand.js";
 import { cleanupStaleChrome, updateJarvisNote } from "./health.js";
@@ -548,14 +548,16 @@ async function freeRequest(text, { isGroup, chatId }) {
     const list = /[,\n]/.test(task || "") && (task || "").length > 15 ? task : ""; // a list written in the request
     return shopping.handle("השווה", list);
   }
-  if (intent === "task") {
+  if (intent === "task" || intent === "list") {
     const tasks = scheduledTasks();
     const t = tasks.find((x) => text.includes(x.name)) || (tasks.length === 1 ? tasks[0] : null);
     if (t) return runTask(t, { range });
   }
   const group = targetGroup(isGroup, chatId);
   if (!group) return reply(noGroupText(), chatId, isGroup);
-  if (range) return runSummary(group, range, { instruction: range.rest || task || "סכם את ההודעות", title: "" }, chatId, isGroup);
+  if (range) {
+    return runSummary(group, range, { instruction: range.rest || task || "סכם את ההודעות", title: "", findStart: intent === "list" }, chatId, isGroup);
+  }
   return cmdAsk(text, { isGroup, chatId });
 }
 
@@ -775,6 +777,18 @@ async function runSummary(group, range, opts, chatId, isGroup) {
 
   busy.add(group.id);
   try {
+    let startNote = "";
+    if (opts?.findStart) {
+      // a shopping list: start at the last "new list" marker inside the range
+      try {
+        const { startIndex, reason } = await findListStart(msgs, config);
+        if (startIndex > 0) msgs.splice(0, startIndex);
+        startNote = startIndex >= 0 ? `\nהתחלתי מ: ${fmtLocal(msgs[0].ts)} (${reason})` : "\nלא מצאתי סימון של רשימה חדשה, לקחתי את כל הטווח";
+        console.log(`תחילת הרשימה: ${startIndex} (${reason})`);
+      } catch (err) {
+        console.error("לא הצלחתי למצוא את תחילת הרשימה:", err.message);
+      }
+    }
     const instruction =
       (custom || `סכם את ההודעות (${range.label}).`) + (extra ? ` דגש מיוחד: ${extra}` : "");
     const answer = await askAboutMessages({ groupName: group.name, messages: msgs, instruction, config });
@@ -783,7 +797,8 @@ async function runSummary(group, range, opts, chatId, isGroup) {
     });
     const started = `החל מ-${fmtLocal(msgs[0].ts)}`;
     await reply(
-      `*${title ? `${title} ` : ""}${group.name}* (${range.label}, ${started}, ${msgs.length} הודעות)\n\n${answer}` + (opts?.footer || ""),
+      `*${title ? `${title} ` : ""}${group.name}* (${range.label}, ${started}, ${msgs.length} הודעות)${startNote}\n\n${answer}` +
+        (opts?.footer || ""),
       chatId,
       isGroup
     );
@@ -910,22 +925,21 @@ async function runTask(task, { range: override, scheduled = false } = {}) {
       label: prev ? "מאז הרשימה הקודמת" : "7 הימים האחרונים",
     };
   }
-  const marker =
-    task.from && !override
-      ? `\nאיפה מתחילה הרשימה: אם בהודעות יש סימון שמתחילה רשימה חדשה, קח רק מהסימון האחרון ואילך. ` +
-        `הסימון יכול להיכתב בכל צורה ובכל כתיב, למשל "${task.from}", "${task.from}${task.from.slice(-1).repeat(3)}", "${task.from}:", ` +
-        `"רשימה חדשה", "new", או הודעה שאומרת שהכל נקנה / סיימנו קניות. אם אין סימון כזה, קח את כל ההודעות. ` +
-        `בשורה הראשונה של התשובה כתוב: "התחלתי מ: <יום ותאריך ושעה> (<הסימון שמצאת, או: אין סימון, לקחתי הכל>)".`
-      : "\nההודעות שקיבלת כבר מתחילות בנקודה הנכונה: השתמש בכולן.";
-  const instruction = (task.instruction || "") + marker;
-  const footer = `\n\n_התחלה לא נכונה? ${P}משימה ${task.name} מאז 02.12 (או מאז אתמול / מאז שישי)_`;
-  const list = await runSummary(g, range, { instruction, title: task.name, footer }, myId, false);
+  const instruction =
+    (task.instruction || "") +
+    "\nההודעות שקיבלת כבר מתחילות בתחילת הרשימה הנוכחית: השתמש בכולן, ואל תכניס מוצרים מרשימות קודמות.";
+  const willCompare = task.compare && scheduled;
+  const footer =
+    `\n\n_התחלה לא נכונה? כתוב למשל: ${P}תעשה רשימה מההודעה של גאגאו ביום ראשון_` +
+    (task.compare && !willCompare ? `\n_להשוואת מחירים: ${P}השווה_` : "");
+  const list = await runSummary(g, range, { instruction, title: task.name, footer, findStart: Boolean(task.from) || Boolean(override) }, myId, false);
+  if (typeof list === "string") store.updateState((s) => (s.lastShoppingList = list)); // so "!השווה" uses it
   if (scheduled && typeof list === "string") {
     store.updateState((s) => {
       s.taskLastRunTs = { ...(s.taskLastRunTs || {}), [task.name]: Date.now() };
     });
   }
-  if (task.compare && typeof list === "string") await shopping.compareList(list);
+  if (willCompare && typeof list === "string") await shopping.compareList(list); // only the weekly run compares by itself
 }
 
 /** When the scheduled run of this task last made a list (null if never). */

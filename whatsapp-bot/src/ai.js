@@ -166,10 +166,11 @@ export async function readTimeRange(text, { calendar, now, hint }, config) {
   const { z } = await import("zod");
   const schema = z.object({
     intent: z
-      .enum(["summary", "compare", "task", "help", "settings", "other"])
+      .enum(["summary", "list", "compare", "task", "help", "settings", "other"])
       .describe(
-        "summary = לסכם / לענות / להכין רשימה מהודעות הקבוצה; compare = להשוות מחירים של רשימת קניות / איפה הכי זול; " +
-          "task = להריץ משימה קבועה (למשל 'תריץ את רשימת הקניות'); help = מה הבוט יודע לעשות; settings = לשנות הגדרות / שאלון; other = כל דבר אחר"
+        "summary = לסכם / לענות על שאלה מהודעות הקבוצה; list = להכין רשימת קניות מההודעות (למשל 'תעשה רשימה'); " +
+          "compare = רק אם המשתמש ביקש במפורש להשוות מחירים / איפה הכי זול; task = להריץ משימה קבועה בשמה; " +
+          "help = מה הבוט יודע לעשות; settings = לשנות הגדרות / שאלון; other = כל דבר אחר"
       ),
     hasRange: z.boolean().describe("האם הבקשה מגדירה מאיזה זמן או מאיזו הודעה להתחיל"),
     start: z.string().nullable().describe('תחילת הטווח, בפורמט "YYYY-MM-DD HH:MM" (00:00 אם לא נאמרה שעה)'),
@@ -191,4 +192,36 @@ export async function readTimeRange(text, { calendar, now, hint }, config) {
     config,
     maxTokens: 1000,
   });
+}
+
+/**
+ * Find where the CURRENT shopping list starts inside a stretch of group messages:
+ * the last "new list" marker in any spelling ("חדש", "חדשששש", "רשימה חדשה", "new"),
+ * or the first message after someone said the shopping was done.
+ * Returns { startIndex, reason } (startIndex -1 = no marker, use everything).
+ */
+export async function findListStart(messages, config) {
+  if (!messages.length) return { startIndex: -1, reason: "" };
+  const { z } = await import("zod");
+  const schema = z.object({
+    startIndex: z.number().int().describe("מספר ההודעה שממנה מתחילה הרשימה הנוכחית, או -1 אם אין סימון"),
+    reason: z.string().describe('הסבר קצר, למשל: גאגאו כתבה "חדש:"'),
+  });
+  const lines = messages.map((m, i) => `#${i} [${formatTime(m.ts, config.timeZone)}] ${m.author}: ${m.text.slice(0, 300)}`);
+  const r = await askStructured({
+    system:
+      "אלה הודעות מקבוצת וואטסאפ של רשימת קניות משפחתית. בכל פעם שעושים קניות, מתחילים רשימה חדשה. " +
+      "מצא איפה מתחילה הרשימה הנוכחית (האחרונה):\n" +
+      '- הודעה שמסמנת רשימה חדשה, בכל כתיב: "חדש", "חדשששש", "חדש:", "#חדש", "רשימה חדשה", "new", "מתחילים מחדש". ' +
+      "אם יש כמה, קח את האחרונה. אם באותה הודעה יש גם מוצרים, היא נכללת: החזר את המספר שלה.\n" +
+      '- אם אין סימון, אבל מישהו כתב שהקניות נעשו ("קניתי הכל", "סיימנו קניות", "חזרתי מהסופר"), הרשימה מתחילה בהודעה שאחריה.\n' +
+      "- המילה \"חדש\" כחלק ממוצר (\"לחם חדש\") היא לא סימון.\n" +
+      "- אם אין שום סימון, החזר -1.",
+    user: lines.join("\n"),
+    schema,
+    config,
+    maxTokens: 500,
+  });
+  const i = Number.isInteger(r.startIndex) && r.startIndex >= 0 && r.startIndex < messages.length ? r.startIndex : -1;
+  return { startIndex: i, reason: r.reason || "" };
 }
