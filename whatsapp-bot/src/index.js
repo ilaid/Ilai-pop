@@ -551,12 +551,12 @@ async function freeRequest(text, { isGroup, chatId }) {
   if (intent === "task" || intent === "list") {
     const tasks = scheduledTasks();
     const t = tasks.find((x) => text.includes(x.name)) || (tasks.length === 1 ? tasks[0] : null);
-    if (t) return runTask(t, { range });
+    if (t) return runTask(t, { range, userText: text });
   }
   const group = targetGroup(isGroup, chatId);
   if (!group) return reply(noGroupText(), chatId, isGroup);
   if (range) {
-    return runSummary(group, range, { instruction: range.rest || task || "סכם את ההודעות", title: "", findStart: intent === "list" }, chatId, isGroup);
+    return runSummary(group, range, { instruction: exactly(text), title: "", findStart: intent === "list", userText: text }, chatId, isGroup);
   }
   return cmdAsk(text, { isGroup, chatId });
 }
@@ -781,7 +781,7 @@ async function runSummary(group, range, opts, chatId, isGroup) {
     if (opts?.findStart) {
       // a shopping list: start at the last "new list" marker inside the range
       try {
-        const { startIndex, reason } = await findListStart(msgs, config);
+        const { startIndex, reason } = await findListStart(msgs, config, opts.userText || "");
         if (startIndex > 0) msgs.splice(0, startIndex);
         startNote = startIndex >= 0 ? `\nהתחלתי מ: ${fmtLocal(msgs[0].ts)} (${reason})` : "\nלא מצאתי סימון של רשימה חדשה, לקחתי את כל הטווח";
         console.log(`תחילת הרשימה: ${startIndex} (${reason})`);
@@ -899,7 +899,15 @@ function taskIsDueToday(task) {
   return days.includes("כל יום") || days.some((d) => d.replace(/^יום\s*/, "") === localWeekday());
 }
 
-async function runTask(task, { range: override, scheduled = false } = {}) {
+/** The user's own words as the instruction: do exactly this, nothing more. */
+function exactly(text) {
+  return (
+    `הבקשה של המשתמש, במילים שלו: "${text}"\n` +
+    "עשה בדיוק את מה שהוא ביקש, לא פחות ולא יותר. אל תוסיף דברים שלא ביקש (למשל השוואת מחירים, הערות או הצעות)."
+  );
+}
+
+async function runTask(task, { range: override, scheduled = false, userText = "" } = {}) {
   const g = store.watchedGroups().find((x) => x.name === task.group) ||
     store.watchedGroups().find((x) => x.name.includes(task.group));
   if (!g) {
@@ -927,12 +935,20 @@ async function runTask(task, { range: override, scheduled = false } = {}) {
   }
   const instruction =
     (task.instruction || "") +
-    "\nההודעות שקיבלת כבר מתחילות בתחילת הרשימה הנוכחית: השתמש בכולן, ואל תכניס מוצרים מרשימות קודמות.";
-  const willCompare = task.compare && scheduled;
+    "\nההודעות שקיבלת כבר מתחילות בתחילת הרשימה הנוכחית: השתמש בכולן, ואל תכניס מוצרים מרשימות קודמות." +
+    (userText ? `\n\n${exactly(userText)}\nאם הבקשה סותרת את ההוראות למעלה, הבקשה קובעת.` : "");
+  // price comparison never starts by itself unless config.json has "autoCompare": true
+  const willCompare = task.compare && scheduled && config.autoCompare === true;
   const footer =
     `\n\n_התחלה לא נכונה? כתוב למשל: ${P}תעשה רשימה מההודעה של גאגאו ביום ראשון_` +
     (task.compare && !willCompare ? `\n_להשוואת מחירים: ${P}השווה_` : "");
-  const list = await runSummary(g, range, { instruction, title: task.name, footer, findStart: Boolean(task.from) || Boolean(override) }, myId, false);
+  const list = await runSummary(
+    g,
+    range,
+    { instruction, title: task.name, footer, findStart: Boolean(task.from) || Boolean(override) || Boolean(userText), userText },
+    myId,
+    false
+  );
   if (typeof list === "string") store.updateState((s) => (s.lastShoppingList = list)); // so "!השווה" uses it
   if (scheduled && typeof list === "string") {
     store.updateState((s) => {

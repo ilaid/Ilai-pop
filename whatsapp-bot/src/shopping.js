@@ -9,7 +9,7 @@ import { explainError } from "./ai.js";
 import { findStoresInCity, pruneCache, isWholesale } from "./prices/catalog.js";
 import { readList, readAnswers, suggestChoices, prepareBasket, repick, notFound, finishBasket, formatComparison, formatDetail } from "./prices/basket.js";
 
-const ANSWER_TIMEOUT_MS = 3 * 60 * 60 * 1000; // compare anyway after 3 hours without answers
+const ANSWER_TIMEOUT_MS = 3 * 60 * 60 * 1000; // close open questions after 3 hours (never compares by itself)
 
 const DEFAULT_LIST_INSTRUCTION =
   "זו קבוצה של רשימת הקניות של המשפחה. קח את כל מה שנכתב בהודעות שלפניך, " +
@@ -118,7 +118,7 @@ export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup
     },
     schedule: {
       ask: () =>
-        `*באיזה יום ושעה לשלוח לך את הרשימה וההשוואה?*\nלמשל: *שישי 09:00* או *חמישי 18:30*. אם לא צריך אוטומטית כתוב *לא*.`,
+        `*באיזה יום ושעה לשלוח לך את הרשימה?*\nלמשל: *שישי 09:00* או *חמישי 18:30*. אם לא צריך אוטומטית כתוב *לא*.`,
       async answer(text, w) {
         if (/^(לא|אין|דלג)$/.test(text.trim())) {
           w.days = null;
@@ -173,7 +173,11 @@ export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup
   }
 
   async function cancelWizard() {
-    if (!wizard()) return sendToMe("אין הגדרה פעילה.");
+    if (!wizard() && store.getState().pendingCompare) {
+      store.updateState((s) => delete s.pendingCompare);
+      return sendToMe("ביטלתי את השוואת המחירים.");
+    }
+    if (!wizard()) return sendToMe("אין מה לבטל.");
     store.updateState((s) => delete s.wizard);
     return sendToMe(`ההגדרה בוטלה. אפשר להתחיל שוב עם ${P}הגדרות`);
   }
@@ -313,7 +317,7 @@ export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup
       `*כדי להשלים את הסל, כמה שאלות* (אזכור את התשובות לפעם הבאה):\n\n` +
         questions.map((q, n) => `${n + 1}. ${q.text}`).join("\n\n") +
         `\n\nענה כאן בהודעה אחת, בלי ${P}. למשל:\n1 תנובה 3%, 2 לא משנה, 3 עגבניות 2 קילו וכל השאר 1 קילו` +
-        `\n\nלהשוות בלי לענות: ${P}השווה (בעוד 3 שעות אשווה לבד)`
+        `\n\nלהשוות בלי לענות: ${P}השווה (לביטול: ${P}בטל)`
     );
   });
 
@@ -490,11 +494,12 @@ export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup
   pruneCache(3);
   setInterval(() => pruneCache(3), 24 * 60 * 60 * 1000);
 
-  // compare anyway if nobody answered for a while
+  // questions nobody finished answering are closed after a while; the bot never compares on its own
   setInterval(() => {
     const pend = store.getState().pendingCompare;
     if (pend && !running && Date.now() - pend.at > ANSWER_TIMEOUT_MS) {
-      sendToMe("לא קיבלתי תשובות, אז אני משווה לפי הכי זול.").then(() => resumePending(""));
+      store.updateState((s) => delete s.pendingCompare);
+      sendToMe(`סגרתי את השאלות על הרשימה כי לא נענו. כדי להשוות מחירים: ${P}השווה`);
     }
   }, 5 * 60 * 1000);
 

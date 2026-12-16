@@ -200,7 +200,7 @@ export async function readTimeRange(text, { calendar, now, hint }, config) {
  * or the first message after someone said the shopping was done.
  * Returns { startIndex, reason } (startIndex -1 = no marker, use everything).
  */
-export async function findListStart(messages, config) {
+export async function findListStart(messages, config, userRequest = "") {
   if (!messages.length) return { startIndex: -1, reason: "" };
   const { z } = await import("zod");
   const schema = z.object({
@@ -216,8 +216,10 @@ export async function findListStart(messages, config) {
       "אם יש כמה, קח את האחרונה. אם באותה הודעה יש גם מוצרים, היא נכללת: החזר את המספר שלה.\n" +
       '- אם אין סימון, אבל מישהו כתב שהקניות נעשו ("קניתי הכל", "סיימנו קניות", "חזרתי מהסופר"), הרשימה מתחילה בהודעה שאחריה.\n' +
       "- המילה \"חדש\" כחלק ממוצר (\"לחם חדש\") היא לא סימון.\n" +
-      "- אם אין שום סימון, החזר -1.",
-    user: lines.join("\n"),
+      "- אם אין שום סימון, החזר -1.\n" +
+      "אם המשתמש כתב בבקשה שלו מאיפה לקחת (למשל 'כל הרשימה הגדולה של יום שישי', 'מההודעה של אבא'), " +
+      "הבקשה שלו קובעת ועדיפה על הכללים למעלה.",
+    user: (userRequest ? `הבקשה של המשתמש: ${userRequest}\n\n` : "") + lines.join("\n"),
     schema,
     config,
     maxTokens: 500,
