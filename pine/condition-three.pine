@@ -1,4 +1,4 @@
-// v13 · 2026-12-16
+// v14 · 2026-12-21
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -848,8 +848,9 @@ f_kill(PBrk b, float nH, float nL, float eH, float eL, float yH, float yL) =>
     // אין יותר סווינג באף נכס: כל הנכסים שבהם הנר היה סווינג כבר לקחו את הקצה
     bool hasM   = b.swA or b.swB or b.swC
     bool swGone = hasM and (not b.swA or na(b.nq)) and (not b.swB or na(b.es)) and (not b.swC or na(b.ym))
-    // PSP חי כל עוד אחד הנכסים שבהם הנר היה סווינג שומר על הקצה שלו. (בלי מידע — שני המכריעים)
-    hasM ? swGone : (na(b.nq) and na(b.es))
+    // PSP מת כששני המכריעים לקחו אותו (1+2, בזוג 3+4), או כשכל הנכסים שבהם הנר היה
+    // סווינג לקחו את הקצה שלהם
+    swGone or (na(b.nq) and na(b.es))
 
 f_holds(PBrk b) =>
     string w = ""
@@ -906,6 +907,8 @@ type Eng
     array<float>  rL                  // הנר של המסגרת שעוד לא נסגר
     int           runT       = 0
     int           rT         = 0      // פתיחת הנר שעוד לא נסגר
+    int           tUp        = 0      // הנר האחרון שבו נרשמה שבירה עולה / יורדת במסגרת
+    int           tDn        = 0
     array<float>  lh                  // גבוהים/נמוכים/זמנים של הנרות האחרונים, לכל נכס ברצף: [נכס*LEGM + i]
     array<float>  ll
     array<string> eKeys               // PSP מיידי שכבר נרשם (קבוצה/כיוון/נר) — לא נרשם שוב באישור
@@ -1018,6 +1021,8 @@ f_legA(int d, array<float> q, float tk, bool edge, bool use) =>
 
 // שבירה חדשה להתראה — רק 5m ומעלה. נשמרות 10 האחרונות.
 f_addAl(Eng e, string tx) =>
+    e.tUp := str.startswith(tx, "▲") ? e.lastT : e.tUp
+    e.tDn := str.startswith(tx, "▼") ? e.lastT : e.tDn
     if e.cls >= 2
         e.alC := e.alC + 1
         array.push(e.alS, e.alC)
@@ -1145,7 +1150,14 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
         if array.size(e.gaps) > 0
             for i = 0 to array.size(e.gaps) - 1
                 Gap gr = array.get(e.gaps, i)
-                if gr.register(not blk, t)
+                bool rg = gr.register(not blk, t)
+                // חידוש: אחרי שנרשמה שבירה נגדית, המוביל נכנס שוב (ביקור חדש) לאותה דרגה
+                // והמפגר עדיין לא — זו שבירה חדשה של ה-Fill (הופכת לאחרונה, שעה חדשה)
+                bool rn = not rg and not blk and not gr.dead and gr.armed and gr.fDeg > 0 and gr.visits > gr.fVis and gr.fracDeg() >= gr.fDeg and (gr.dir == 1 ? e.tDn : e.tUp) > gr.fTime
+                if rn
+                    gr.fTime := t
+                if rg or rn
+                    gr.fVis  := gr.visits
                     e.seq    := e.seq + 1
                     gr.fSeq  := e.seq
                     f_addAl(e, (gr.dir == 1 ? "▲" : "▼") + "F" + str.tostring(gr.fDeg) + " " + gr.fLead)
@@ -1789,7 +1801,7 @@ f_pspGone(Eng e, PBrk b) =>
     bool tB   = na(b.es) or f_taken(b.es, b.dir, rE, rE)
     bool tC   = na(b.ym) or f_taken(b.ym, b.dir, rY, rY)
     bool swG  = (b.swA or b.swB or b.swC) and (not b.swA or tA) and (not b.swB or tB) and (not b.swC or tC)
-    (b.swA or b.swB or b.swC) ? swG : both
+    swG or both
 
 // מיכל המנוע עדיין חי (מתחת לגרף — תמיד: הוא כבר צעד עד תת-הנר האחרון)
 f_live(Eng e) => e.started and (e.cls < tfClass or e.lifeId == f_lifeOf(e.cls, time))
