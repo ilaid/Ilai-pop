@@ -1,4 +1,4 @@
-// v14 · 2026-12-21
+// v15 · 2026-12-21
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -850,7 +850,8 @@ f_kill(PBrk b, float nH, float nL, float eH, float eL, float yH, float yL) =>
     bool swGone = hasM and (not b.swA or na(b.nq)) and (not b.swB or na(b.es)) and (not b.swC or na(b.ym))
     // PSP מת כששני המכריעים לקחו אותו (1+2, בזוג 3+4), או כשכל הנכסים שבהם הנר היה
     // סווינג לקחו את הקצה שלהם
-    swGone or (na(b.nq) and na(b.es))
+    // PSP חי כל עוד אחד הנכסים שבהם הנר היה סווינג שומר על הקצה שלו (בלי מידע — שני המכריעים)
+    hasM ? swGone : (na(b.nq) and na(b.es))
 
 f_holds(PBrk b) =>
     string w = ""
@@ -1206,12 +1207,16 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 array.set(e.sLb, k, nS)
                 // חדשה, או SSMT שהפכה ל-HSSMT (עלייה בדרגה, כמו Fill) — רגע הרישום מתעדכן.
                 // נכס שממשיך לרדת/לעלות אחרי השבירה — לא מחדש אותה.
-                if isNew or (oldTy == 1 and nT == 2)
+                // חידוש אחרי שבירה נגדית: מאז שה-SSMT נרשמה נרשמה שבירה בכיוון ההפוך, ועכשיו
+                // הנכס שעשה אותה קובע קיצון חדש מעבר — זו שבירה חדשה (כמו ב-Fill)
+                [rb1, rp1, rb2, rp2, rok] = f_pts(f_engAcc(e, f_taker(nS, k >= 2 ? 2 : 0, k >= 2 ? 3 : 2)), isBull, nT == 2, nI)
+                bool reNew = not isNew and not (oldTy == 1 and nT == 2) and rok and rb2 == t and (isBull ? e.tDn : e.tUp) > array.get(e.sTm, k)
+                if isNew or (oldTy == 1 and nT == 2) or reNew
                     e.seq := e.seq + 1
                     array.set(e.sSq, k, e.seq)
                     array.set(e.sTm, k, t)
-                // התראה: חדשה, או S שהפכה ל-H. לא על (all/core closed).
-                if (isNew or (oldTy == 1 and nT == 2)) and not f_closed(nS)
+                // התראה: חדשה, S שהפכה ל-H, או חידוש. לא על (all/core closed).
+                if (isNew or (oldTy == 1 and nT == 2) or reNew) and not f_closed(nS)
                     f_addAl(e, (isBull ? "▲" : "▼") + (nT == 2 ? "HSSMT " : "SSMT ") + f_assets(nS))
             else
                 array.set(e.sTy, k, 0)
@@ -1315,8 +1320,8 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 array.set(pG, 5, tL and (pspBoth or not tH))
                 array.set(pS, 4, f_nms(array.get(tHa, 0), array.get(tHa, 1), yIn and array.get(tHa, 2), nm1, nm2, nm3))
                 array.set(pS, 5, f_nms(array.get(tLa, 0), array.get(tLa, 1), yIn and array.get(tLa, 2), nm1, nm2, nm3))
-                array.set(pM, 4, f_msk(f_upH(q1), f_upH(q2), yIn and f_upH(q3)))
-                array.set(pM, 5, f_msk(f_dnL(q1), f_dnL(q2), yIn and f_dnL(q3)))
+                array.set(pM, 4, f_msk(array.get(tHa, 0), array.get(tHa, 1), yIn and array.get(tHa, 2)))
+                array.set(pM, 5, f_msk(array.get(tLa, 0), array.get(tLa, 1), yIn and array.get(tLa, 2)))
                 e.pnd := e.pnd and not (tH or tL)
             if use4 and xoY and not na(xR) and xY != xR
                 bool pH = array.get(tHa, 2) or array.get(tHa, 3)
@@ -1325,8 +1330,8 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 array.set(pG, 7, pL and (pspBoth or not pH))
                 array.set(pS, 6, f_nms(array.get(tHa, 2), array.get(tHa, 3), false, nm3, nm4, ""))
                 array.set(pS, 7, f_nms(array.get(tLa, 2), array.get(tLa, 3), false, nm3, nm4, ""))
-                array.set(pM, 6, f_msk(f_upH(q3), f_upH(q4), false))
-                array.set(pM, 7, f_msk(f_dnL(q3), f_dnL(q4), false))
+                array.set(pM, 6, f_msk(array.get(tHa, 2), array.get(tHa, 3), false))
+                array.set(pM, 7, f_msk(array.get(tLa, 2), array.get(tLa, 3), false))
                 e.pndP := e.pndP and not (pH or pL)
         for m = 0 to 7
             if array.get(pG, m) and array.get(pM, m) > 0
@@ -1801,7 +1806,7 @@ f_pspGone(Eng e, PBrk b) =>
     bool tB   = na(b.es) or f_taken(b.es, b.dir, rE, rE)
     bool tC   = na(b.ym) or f_taken(b.ym, b.dir, rY, rY)
     bool swG  = (b.swA or b.swB or b.swC) and (not b.swA or tA) and (not b.swB or tB) and (not b.swC or tC)
-    swG or both
+    (b.swA or b.swB or b.swC) ? swG : both
 
 // מיכל המנוע עדיין חי (מתחת לגרף — תמיד: הוא כבר צעד עד תת-הנר האחרון)
 f_live(Eng e) => e.started and (e.cls < tfClass or e.lifeId == f_lifeOf(e.cls, time))
