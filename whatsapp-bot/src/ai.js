@@ -166,11 +166,12 @@ export async function readTimeRange(text, { calendar, now, hint }, config) {
   const { z } = await import("zod");
   const schema = z.object({
     intent: z
-      .enum(["summary", "list", "compare", "task", "help", "settings", "other"])
+      .enum(["summary", "list", "compare", "task", "help", "settings", "remember", "other"])
       .describe(
         "summary = לסכם / לענות על שאלה מהודעות הקבוצה; list = להכין רשימת קניות מההודעות (למשל 'תעשה רשימה'); " +
           "compare = רק אם המשתמש ביקש במפורש להשוות מחירים / איפה הכי זול; task = להריץ משימה קבועה בשמה; " +
-          "help = מה הבוט יודע לעשות; settings = לשנות הגדרות / שאלון; other = כל דבר אחר"
+          "help = מה הבוט יודע לעשות; settings = לשנות הגדרות / שאלון; " +
+          "remember = הוראה קבועה לבוט לכל הפעמים הבאות (למשל 'מעכשיו תשים רווח בין קטגוריות', 'תמיד תכתוב כמויות בהתחלה'); other = כל דבר אחר"
       ),
     hasRange: z.boolean().describe("האם הבקשה מגדירה מאיזה זמן או מאיזו הודעה להתחיל"),
     start: z.string().nullable().describe('תחילת הטווח, בפורמט "YYYY-MM-DD HH:MM" (00:00 אם לא נאמרה שעה)'),

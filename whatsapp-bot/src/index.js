@@ -323,6 +323,9 @@ ${P}סכם מאז 02.12 / ${P}סכם מאז אתמול / ${P}סכם מאז שי�
 ${P}משימות - המשימות הקבועות (למשל רשימת קניות כל שישי)
 ${P}משימה <שם> - להריץ משימה קבועה עכשיו (אפשר להוסיף: מאז 02.12)
 
+${P}תזכור <הוראה> - הוראה קבועה לכל הפעמים הבאות, למשל: ${P}תזכור רווח אחד בין קטגוריות
+${P}הוראות - ההוראות הקבועות (למחוק: ${P}הוראות מחק 1)
+
 ${P}שאל <שאלה> - שאלה על מה שנכתב, למשל: ${P}שאל מה החליטו לגבי שישי?
 ${P}<כל הוראה אחרת> - למשל: ${P}תכין רשימה של כל מי שאמר שהוא מגיע
 
@@ -402,6 +405,14 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
       }
       return runTask(t, { range: override });
     }
+
+    case "תזכור":
+    case "remember":
+      return addRule(arg, chatId, isGroup);
+
+    case "הוראות":
+    case "rules":
+      return cmdRules(arg, chatId, isGroup);
 
     case "שאל":
     case "ask":
@@ -626,6 +637,7 @@ async function freeRequest(text, { isGroup, chatId }) {
     else if (found.length > 1 && !forcedGroup) return askWhichGroup(text, chatId, isGroup, found);
   }
   if (forcedGroup) named = forcedGroup;
+  if (intent === "remember") return addRule(text, chatId, isGroup);
   if (intent === "help") return reply(HELP, chatId, isGroup);
   if (intent === "settings") return shopping.handle("הגדרות", "");
   if (intent === "compare") {
@@ -887,10 +899,11 @@ async function runSummary(group, range, opts, chatId, isGroup) {
     const instruction =
       (custom || `סכם את ההודעות (${range.label}).`) +
       (extra ? ` דגש מיוחד: ${extra}` : "") +
-      (opts?.listMode ? LIST_FORMAT : "");
+      (opts?.listMode ? LIST_FORMAT : "") +
+      rulesText();
     let answer = await askAboutMessages({ groupName: group.name, messages: msgs, instruction, config });
     if (opts?.listMode) {
-      answer = cleanList(answer);
+      answer = cleanList(answer, wantsSpacing(opts.userText || ""));
       store.updateState((s) => {
         if (s.groups[group.id]) s.groups[group.id].lastSummaryAt = Date.now();
         s.lastShoppingList = answer; // "!השווה" compares this list
@@ -926,7 +939,7 @@ const LIST_FORMAT =
   "קטגוריות: ירקות ופירות, חלב וביצים, בשר ודגים, לחם ומאפים, מזווה ושימורים, קפואים, שתייה, ניקיון והיגיינה, שונות (רק כאלה שיש בהן מוצרים).";
 
 /** Keep only the list: category lines and "•" lines, no blank lines, nothing before or after. */
-function cleanList(text) {
+function cleanList(text, spacing = false) {
   const lines = String(text || "")
     .split("\n")
     .map((l) => l.replace(/\s+$/, "").replace(/^\s*[-*]\s+/, "• "))
@@ -937,10 +950,64 @@ function cleanList(text) {
   let last = lines.length - 1;
   while (last > first && !isItem(lines[last])) last--;
   const start = first > 0 && lines[first - 1].length <= 40 ? first - 1 : first; // the first category line
-  return lines
-    .slice(start, last + 1)
-    .map((l) => (isItem(l) ? l.trim() : l.replace(/\*/g, "").trim()))
-    .join("\n");
+  const out = lines.slice(start, last + 1).map((l) => (isItem(l) ? l.trim() : l.replace(/\*/g, "").trim()));
+  // one empty line before each category except the first, when asked for
+  return out.map((l, i) => (spacing && i > 0 && !isItem(l) ? `\n${l}` : l)).join("\n");
+}
+
+// --- Standing instructions the user gives in WhatsApp ("!תזכור ...", "!מעכשיו ...") ---
+
+function rules() {
+  return store.getState().rules || [];
+}
+
+function rulesText() {
+  const r = rules();
+  if (!r.length) return "";
+  return (
+    "\n\nהוראות קבועות שהמשתמש נתן (תמיד לקיים, והן גוברות על הוראות הפורמט למעלה):\n" +
+    r.map((x, i) => `${i + 1}. ${x.text}`).join("\n")
+  );
+}
+
+/** Blank line between categories? The latest instruction about it wins (standing rules, then this request). */
+function wantsSpacing(requestText) {
+  let on = false;
+  for (const t of [...rules().map((x) => x.text), requestText]) {
+    if (/(בלי|ללא|לא|תוריד|בלי\s+ה)\s*(רווח|רווחים|שורה ריקה|שורות ריקות|מרווח)/.test(t)) on = false;
+    else if (/(רווח|שורה ריקה|שורות ריקות|מרווח)/.test(t)) on = true;
+  }
+  return on;
+}
+
+async function addRule(text, chatId, isGroup) {
+  const t = String(text || "").replace(/^(מעכשיו|תזכור|זכור)\s*/, "").trim();
+  if (!t) return reply(`כתוב מה לזכור, למשל: ${P}תזכור רווח אחד בין קטגוריות`, chatId, isGroup);
+  store.updateState((s) => (s.rules = [...(s.rules || []), { text: t, at: Date.now() }]));
+  return reply(`רשמתי, מעכשיו תמיד: ${t}\nכל ההוראות: ${P}הוראות`, chatId, isGroup);
+}
+
+async function cmdRules(arg, chatId, isGroup) {
+  const m = String(arg || "").match(/^(מחק|תמחק|הסר|בטל)\s*(.*)$/);
+  if (m) {
+    const which = m[2].trim();
+    if (/^(הכל|הכול)$/.test(which)) {
+      store.updateState((s) => (s.rules = []));
+      return reply("מחקתי את כל ההוראות.", chatId, isGroup);
+    }
+    const n = Number(which);
+    const r = [...rules()];
+    if (!n || n < 1 || n > r.length) return reply(`איזו? כתוב מספר, למשל: ${P}הוראות מחק 1`, chatId, isGroup);
+    store.updateState((s) => s.rules.splice(n - 1, 1));
+    return reply(`מחקתי: ${r[n - 1].text}`, chatId, isGroup);
+  }
+  const r = rules();
+  if (!r.length) return reply(`אין הוראות קבועות. להוסיף: ${P}תזכור <הוראה>`, chatId, isGroup);
+  return reply(
+    `*ההוראות הקבועות:*\n${r.map((x, i) => `${i + 1}. ${x.text}`).join("\n")}\n\nלמחוק: ${P}הוראות מחק <מספר>`,
+    chatId,
+    isGroup
+  );
 }
 
 async function cmdAsk(question, { isGroup, chatId, group: named = null }) {
@@ -949,7 +1016,7 @@ async function cmdAsk(question, { isGroup, chatId, group: named = null }) {
   const msgs = selectMessages(group.id, { sinceTs: 0 });
   if (!msgs.length) return reply(`אין עדיין הודעות שמורות מ*${group.name}*.`, chatId, isGroup);
   try {
-    const answer = await askAboutMessages({ groupName: group.name, messages: msgs, instruction: question, config });
+    const answer = await askAboutMessages({ groupName: group.name, messages: msgs, instruction: question + rulesText(), config });
     await reply(`*${group.name}*\n\n${answer}`, chatId, isGroup);
   } catch (err) {
     console.error("שגיאה בשאלה:", err, err.cause);
