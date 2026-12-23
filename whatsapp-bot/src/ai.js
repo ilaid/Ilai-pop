@@ -175,7 +175,10 @@ export async function readTimeRange(text, { calendar, now, hint }, config) {
     hasRange: z.boolean().describe("האם הבקשה מגדירה מאיזה זמן או מאיזו הודעה להתחיל"),
     start: z.string().nullable().describe('תחילת הטווח, בפורמט "YYYY-MM-DD HH:MM" (00:00 אם לא נאמרה שעה)'),
     end: z.string().nullable().describe('סוף הטווח אם נאמר ("עד ..."), בפורמט "YYYY-MM-DD HH:MM" (23:59 אם לא נאמרה שעה)'),
-    group: z.string().nullable().describe('שם הקבוצה אם המשתמש ציין על איזו קבוצה מדובר (למשל "בקבוצה של בום" -> "בום"), אחרת null'),
+    group: z
+      .string()
+      .nullable()
+      .describe('שם הקבוצה רק אם המשתמש ציין קבוצה (למשל "בקבוצה של בום" -> "בום"). שם של אדם (למשל "של גאגאו", "מאבא") הוא לא קבוצה: null'),
     fromWord: z.string().nullable().describe('אם המשתמש ביקש להתחיל מהודעה שיש בה מילה מסוימת (למשל "מאז חדש"), המילה'),
     task: z.string().describe("מה המשתמש רוצה שייעשה עם ההודעות, בלי חלק הזמן"),
   });

@@ -178,7 +178,7 @@ client.on("ready", async () => {
         : `עוד אין קבוצות במעקב. כתוב כאן ${P}הוסף <שם הקבוצה>`) +
       `\nלרשימת פקודות: ${P}עזרה`
   );
-  if (shopping.needsOnboarding()) await shopping.startWizard();
+  // the price questionnaire starts only with "!הגדרות" (it used to start by itself and swallow plain messages)
 });
 
 // ---------------------------------------------------------------------------
@@ -211,9 +211,12 @@ client.on("message_create", async (msg) => {
       }
     }
 
-    // 1b) answers to the setup questionnaire or to the price questions: plain text in my own chat
-    if (msg.fromMe && !isGroup && body && shopping.wantsPlainText()) {
-      if (myIds.has(chatId) || (await isChatWithMyself(msg))) return shopping.plainText(body);
+    // 1b) plain text in my own chat: an answer to the bot's last question
+    if (msg.fromMe && !isGroup && body && (myIds.has(chatId) || (await isChatWithMyself(msg)))) {
+      const f = activeFollowUp();
+      if (f?.kind === "group") return answerGroupQuestion(f, body, { isGroup: false, chatId });
+      if (shopping.wantsPlainText()) return shopping.plainText(body);
+      if (f?.kind === "list") return correctLastList(f, body, { isGroup: false, chatId });
     }
 
     // 2) store messages of watched groups
@@ -325,7 +328,10 @@ ${P}<כל הוראה אחרת> - למשל: ${P}תכין רשימה של כל מ�
 
 ${shopping.HELP}`;
 
+let currentText = ""; // the command being handled, to re-run it after "which group?"
+
 async function handleCommand(text, { isGroup, chatId, msg }) {
+  currentText = text;
   // forgiving: typos, other spellings and the English keyboard reach the right command
   const resolved = resolveCommand(text);
   const { cmd, arg } = resolved;
@@ -354,8 +360,11 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
     case "select": {
       const g = findWatched(arg);
       if (!g) return reply(`לא מצאתי קבוצה כזאת במעקב.\n\n${groupList()}`, chatId, isGroup);
-      store.updateState((s) => (s.selectedGroupId = g.id));
-      return reply(`נבחרה הקבוצה: *${g.name}*`, chatId, isGroup);
+      store.updateState((s) => {
+        s.selectedGroupId = g.id;
+        s.selectedAt = Date.now();
+      });
+      return reply(`נבחרה הקבוצה: *${g.name}* (ל-30 הדקות הקרובות)`, chatId, isGroup);
     }
 
     case "סכם":
@@ -379,7 +388,7 @@ async function handleCommand(text, { isGroup, chatId, msg }) {
 
     case "משימה":
     case "task": {
-      const tasks = scheduledTasks();
+      const tasks = [...scheduledTasks(), ...(config.scheduled || []).filter((t) => t.enabled === false)];
       // "!משימה רשימת קניות מאז 02.12": the text after the task name can set where to start
       const t =
         tasks.find((x) => x.name === arg) ||
@@ -483,12 +492,75 @@ function findWatched(arg) {
 }
 
 /** Which group a command refers to: the group it was written in, else the selected one. */
+let forcedGroup = null; // set while re-running a request after "which group?" was answered
+
 function targetGroup(isGroup, chatId) {
   if (isGroup) return store.watchedGroups().find((g) => g.id === chatId) || null;
+  if (forcedGroup) return forcedGroup;
   const groups = store.watchedGroups();
   if (groups.length === 1) return groups[0];
-  const sel = store.getState().selectedGroupId;
-  return groups.find((g) => g.id === sel) || null;
+  // "!בחר" holds for 30 minutes; otherwise the bot asks which group
+  const st = store.getState();
+  if (st.selectedAt && Date.now() - st.selectedAt < 30 * 60 * 1000) {
+    return groups.find((g) => g.id === st.selectedGroupId) || null;
+  }
+  return null;
+}
+
+// --- Follow-ups: a plain reply (without "!") to the bot's last question ---------
+
+const FOLLOW_UP_MS = 15 * 60 * 1000;
+
+function activeFollowUp() {
+  const f = store.getState().followUp;
+  if (!f) return null;
+  // a correction to a list must come within 5 minutes; an answer to "which group?" within 15
+  if (Date.now() - f.at > (f.kind === "list" ? 5 * 60 * 1000 : FOLLOW_UP_MS)) {
+    store.updateState((s) => delete s.followUp);
+    return null;
+  }
+  return f;
+}
+
+function setFollowUp(f) {
+  store.updateState((s) => (s.followUp = { ...f, at: Date.now() }));
+}
+
+/** Ask which group, and remember the request so a one-word answer runs it. */
+function askWhichGroup(text, chatId, isGroup, candidates = store.watchedGroups()) {
+  if (!candidates.length) return reply(`אין קבוצות במעקב. הוסף עם ${P}הוסף <שם קבוצה>`, chatId, isGroup);
+  setFollowUp({ kind: "group", text, options: candidates.map((g) => g.id) });
+  return reply(
+    `באיזו קבוצה?\n${candidates.map((g, i) => `${i + 1}. ${g.name}`).join("\n")}\n(אפשר לענות במספר או בשם, בלי !)`,
+    chatId,
+    isGroup
+  );
+}
+
+async function answerGroupQuestion(f, body, ctx) {
+  const options = store.watchedGroups().filter((g) => f.options.includes(g.id));
+  const n = body.trim().match(/^\d+$/) ? options[Number(body.trim()) - 1] : null;
+  const g = n || matchByName(options, body)[0];
+  if (!g) return reply(`לא הבנתי איזו קבוצה. ענה במספר: ${options.map((o, i) => `${i + 1}=${o.name}`).join(", ")}`, ctx.chatId, false);
+  store.updateState((s) => delete s.followUp);
+  forcedGroup = g;
+  try {
+    await handleCommand(f.text, { ...ctx, isGroup: false });
+  } finally {
+    forcedGroup = null;
+  }
+}
+
+/** A plain message right after a list: a correction ("כן מ18.12 של גאגאו"). */
+async function correctLastList(f, body, ctx) {
+  const g = store.watchedGroups().find((x) => x.id === f.groupId);
+  store.updateState((s) => delete s.followUp);
+  forcedGroup = g || null;
+  try {
+    await handleCommand(`${f.text}\nתיקון של המשתמש לבקשה הזאת: ${body}`, { ...ctx, isGroup: false });
+  } finally {
+    forcedGroup = null;
+  }
 }
 
 /**
@@ -546,23 +618,14 @@ async function freeRequest(text, { isGroup, chatId }) {
   if (intent === "compare" && !/השוו|השווא|מחיר|זול|יקר|סניף|לחסוך|חיסכון|כמה עולה|עלות/.test(text)) {
     intent = /רשימ|קניות/.test(text) ? "list" : "summary";
   }
-  // "בקבוצה של בום": the group named in the request
+  // "בקבוצה של בום": the group named in the request (a person's name is not a group: ignored)
   let named = null;
   if (understood.group) {
     const found = matchByName(store.watchedGroups(), understood.group);
     if (found.length === 1) named = found[0];
-    else if (found.length > 1) {
-      return reply(`על איזו קבוצה? ${found.map((g) => `"${g.name}"`).join(" או ")}`, chatId, isGroup);
-    } else {
-      const all = store.watchedGroups();
-      return reply(
-        `הקבוצה "${understood.group}" לא במעקב. הוסף אותה עם ${P}הוסף ${understood.group}` +
-          (all.length ? `\nבמעקב עכשיו: ${all.map((g) => g.name).join(", ")}` : ""),
-        chatId,
-        isGroup
-      );
-    }
+    else if (found.length > 1 && !forcedGroup) return askWhichGroup(text, chatId, isGroup, found);
   }
+  if (forcedGroup) named = forcedGroup;
   if (intent === "help") return reply(HELP, chatId, isGroup);
   if (intent === "settings") return shopping.handle("הגדרות", "");
   if (intent === "compare") {
@@ -570,14 +633,21 @@ async function freeRequest(text, { isGroup, chatId }) {
     return shopping.handle("השווה", list);
   }
   if (intent === "task" || intent === "list") {
-    const tasks = scheduledTasks();
-    const t = tasks.find((x) => text.includes(x.name)) || (tasks.length === 1 ? tasks[0] : null);
-    if (t) return runTask(t, { range, userText: text, group: named });
+    // a shopping list: works even when the weekly automatic list is off
+    const g = named || targetGroup(isGroup, chatId);
+    if (!g) return askWhichGroup(text, chatId, isGroup);
+    return runTask(listTask(), { range, userText: text, group: g });
   }
   const group = named || targetGroup(isGroup, chatId);
-  if (!group) return reply(noGroupText(), chatId, isGroup);
+  if (!group) return askWhichGroup(currentText, chatId, isGroup);
   if (range) {
-    return runSummary(group, range, { instruction: exactly(text), title: "", findStart: intent === "list", userText: text }, chatId, isGroup);
+    return runSummary(
+      group,
+      range,
+      { instruction: exactly(text), title: "", findStart: intent === "list", listMode: intent === "list", userText: text },
+      chatId,
+      isGroup
+    );
   }
   return cmdAsk(text, { isGroup, chatId, group });
 }
@@ -766,7 +836,7 @@ function selectMessages(groupId, range) {
 
 async function cmdSummary(arg, { isGroup, chatId }) {
   const group = targetGroup(isGroup, chatId);
-  if (!group) return reply(noGroupText(), chatId, isGroup);
+  if (!group) return askWhichGroup(currentText, chatId, isGroup);
 
   let range = parseRange(arg) || (arg.trim() ? await understandRange(arg) : null);
   let extra = arg;
@@ -804,15 +874,31 @@ async function runSummary(group, range, opts, chatId, isGroup) {
       try {
         const { startIndex, reason } = await findListStart(msgs, config, opts.userText || "");
         if (startIndex > 0) msgs.splice(0, startIndex);
-        startNote = startIndex >= 0 ? `\nהתחלתי מ: ${fmtLocal(msgs[0].ts)} (${reason})` : "\nלא מצאתי סימון של רשימה חדשה, לקחתי את כל הטווח";
-        console.log(`תחילת הרשימה: ${startIndex} (${reason})`);
+        else if (startIndex < 0 && opts.fallbackSince) {
+          const rest = msgs.filter((m) => m.ts > opts.fallbackSince);
+          if (rest.length) msgs.splice(0, msgs.length, ...rest);
+        }
+        startNote = startIndex >= 0 ? `\nהתחלתי מ: ${fmtLocal(msgs[0].ts)} (${reason})` : "";
+        console.log(`תחילת הרשימה: ${startIndex} (${reason}) -> ${fmtLocal(msgs[0].ts)}`);
       } catch (err) {
         console.error("לא הצלחתי למצוא את תחילת הרשימה:", err.message);
       }
     }
     const instruction =
-      (custom || `סכם את ההודעות (${range.label}).`) + (extra ? ` דגש מיוחד: ${extra}` : "");
-    const answer = await askAboutMessages({ groupName: group.name, messages: msgs, instruction, config });
+      (custom || `סכם את ההודעות (${range.label}).`) +
+      (extra ? ` דגש מיוחד: ${extra}` : "") +
+      (opts?.listMode ? LIST_FORMAT : "");
+    let answer = await askAboutMessages({ groupName: group.name, messages: msgs, instruction, config });
+    if (opts?.listMode) {
+      answer = cleanList(answer);
+      store.updateState((s) => {
+        if (s.groups[group.id]) s.groups[group.id].lastSummaryAt = Date.now();
+        s.lastShoppingList = answer; // "!השווה" compares this list
+      });
+      setFollowUp({ kind: "list", text: opts.userText || currentText, groupId: group.id });
+      await reply(answer, chatId, isGroup);
+      return answer;
+    }
     store.updateState((s) => {
       if (s.groups[group.id]) s.groups[group.id].lastSummaryAt = Date.now();
     });
@@ -832,9 +918,34 @@ async function runSummary(group, range, opts, chatId, isGroup) {
   }
 }
 
+// How a shopping list is written: only the list, compact.
+const LIST_FORMAT =
+  "\n\nפורמט התשובה: רק הרשימה עצמה. כל קטגוריה בשורה אחת עם אימוג'י ושם (למשל: 🥬 ירקות ופירות), " +
+  "ומיד מתחתיה המוצרים, כל מוצר בשורה שמתחילה ב-\"• \". בלי שורות ריקות בכלל, בלי כותרת, בלי הקדמה, " +
+  "בלי הסברים או הערות ובלי סיכום בסוף. מוצר לא ברור: בקטגוריה \"❓ לבדוק\". " +
+  "קטגוריות: ירקות ופירות, חלב וביצים, בשר ודגים, לחם ומאפים, מזווה ושימורים, קפואים, שתייה, ניקיון והיגיינה, שונות (רק כאלה שיש בהן מוצרים).";
+
+/** Keep only the list: category lines and "•" lines, no blank lines, nothing before or after. */
+function cleanList(text) {
+  const lines = String(text || "")
+    .split("\n")
+    .map((l) => l.replace(/\s+$/, "").replace(/^\s*[-*]\s+/, "• "))
+    .filter((l) => l.trim());
+  const isItem = (l) => /^\s*•/.test(l);
+  const first = lines.findIndex(isItem);
+  if (first === -1) return lines.join("\n");
+  let last = lines.length - 1;
+  while (last > first && !isItem(lines[last])) last--;
+  const start = first > 0 && lines[first - 1].length <= 40 ? first - 1 : first; // the first category line
+  return lines
+    .slice(start, last + 1)
+    .map((l) => (isItem(l) ? l.trim() : l.replace(/\*/g, "").trim()))
+    .join("\n");
+}
+
 async function cmdAsk(question, { isGroup, chatId, group: named = null }) {
   const group = named || targetGroup(isGroup, chatId);
-  if (!group) return reply(noGroupText(), chatId, isGroup);
+  if (!group) return askWhichGroup(currentText, chatId, isGroup);
   const msgs = selectMessages(group.id, { sinceTs: 0 });
   if (!msgs.length) return reply(`אין עדיין הודעות שמורות מ*${group.name}*.`, chatId, isGroup);
   try {
@@ -941,12 +1052,9 @@ async function runTask(task, { range: override, scheduled = false, userText = ""
   if (override) {
     range = override;
   } else if (task.from) {
-    // Everything since the previous list; Claude finds where the new list starts,
-    // whatever way it was written ("חדש", "חדשששש", "רשימה חדשה", "קנינו הכל"...).
-    range = {
-      sinceTs: prev ?? Date.now() - 14 * 86400e3,
-      label: prev ? "מאז הרשימה הקודמת" : "14 הימים האחרונים",
-    };
+    // The last 3 weeks; Claude finds the last "new list" marker in any spelling,
+    // by anyone ("חדש", "חדשששש", "רשימה חדשה"...). No marker: since the previous list.
+    range = { sinceTs: Date.now() - 21 * 86400e3, label: "3 השבועות האחרונים" };
   } else {
     range = (task.range && parseRange(task.range)) || {
       sinceTs: prev ?? Date.now() - 7 * 86400e3,
@@ -959,23 +1067,38 @@ async function runTask(task, { range: override, scheduled = false, userText = ""
     (userText ? `\n\n${exactly(userText)}\nאם הבקשה סותרת את ההוראות למעלה, הבקשה קובעת.` : "");
   // price comparison never starts by itself unless config.json has "autoCompare": true
   const willCompare = task.compare && scheduled && config.autoCompare === true;
-  const footer =
-    `\n\n_התחלה לא נכונה? כתוב למשל: ${P}תעשה רשימה מההודעה של גאגאו ביום ראשון_` +
-    (task.compare && !willCompare ? `\n_להשוואת מחירים: ${P}השווה_` : "");
   const list = await runSummary(
     g,
     range,
-    { instruction, title: task.name, footer, findStart: Boolean(task.from) || Boolean(override) || Boolean(userText), userText },
+    {
+      instruction,
+      title: task.name,
+      findStart: true,
+      listMode: true,
+      fallbackSince: override ? undefined : prev ?? undefined,
+      userText,
+    },
     myId,
     false
   );
-  if (typeof list === "string") store.updateState((s) => (s.lastShoppingList = list)); // so "!השווה" uses it
   if (scheduled && typeof list === "string") {
     store.updateState((s) => {
       s.taskLastRunTs = { ...(s.taskLastRunTs || {}), [task.name]: Date.now() };
     });
   }
   if (willCompare && typeof list === "string") await shopping.compareList(list); // only the weekly run compares by itself
+}
+
+/** The shopping-list task (from the questionnaire or config.json), even if its schedule is off. */
+function listTask() {
+  return (
+    shopping.profileTask() ||
+    (config.scheduled || []).find((t) => t.from || t.compare) || {
+      name: "רשימת קניות",
+      from: "חדש",
+      instruction: "זו קבוצה של רשימת הקניות של המשפחה. הכן רשימת קניות אחת מסודרת לפי קטגוריות. אחד כפילויות, שמור כמויות, משקלים, מותגים ואחוזי שומן, הסר מה שנכתב שכבר נקנה, ואל תוסיף מוצרים שלא נכתבו.",
+    }
+  );
 }
 
 /** When the scheduled run of this task last made a list (null if never). */
@@ -991,7 +1114,7 @@ function previousTaskRun(task) {
 }
 
 setInterval(async () => {
-  if (!myId) return;
+  if (!myId || config.autoList === false) return; // automatic lists are off ("autoList": false in config.json)
   const { date, time } = localDateAndTime();
   for (const task of scheduledTasks()) {
     if (task.enabled === false || !task.time || time < task.time || !taskIsDueToday(task)) continue;

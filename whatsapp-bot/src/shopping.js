@@ -163,12 +163,20 @@ export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup
     return byName.length ? byName : null;
   }
 
+  // an unfinished questionnaire expires after 30 minutes, so it never swallows later messages
+  const WIZARD_IDLE_MS = 30 * 60 * 1000;
   function wizard() {
-    return store.getState().wizard || null;
+    const w = store.getState().wizard;
+    if (!w) return null;
+    if (!w.at || Date.now() - w.at > WIZARD_IDLE_MS) {
+      store.updateState((s) => delete s.wizard);
+      return null;
+    }
+    return w;
   }
 
   async function startWizard() {
-    store.updateState((s) => (s.wizard = { step: "city" }));
+    store.updateState((s) => (s.wizard = { step: "city", at: Date.now() }));
     await sendToMe(steps.city.ask({}));
   }
 
@@ -199,7 +207,7 @@ export function createShopping({ config, prefix: P, sendToMe, sendPoll, addGroup
     delete w.skipTo;
     if (next === "done") return finishWizard(w);
     w.step = next;
-    store.updateState((s) => (s.wizard = w));
+    store.updateState((s) => (s.wizard = { ...w, at: Date.now() }));
     return sendToMe(steps[next].ask(w));
   }
 
