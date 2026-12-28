@@ -1,4 +1,4 @@
-// v16 · 2026-12-28
+// v17 · 2026-12-28
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -38,13 +38,13 @@ adjMode  = input.string("מיושר לגלגול", "נתוני חוזה רציף
 settleIn = input.string("כבוי — כמו הגרף", "Settlement כסגירה יומית", options = ["כבוי — כמו הגרף", "דלוק", "ברירת המחדל של הסימבול"], group = grpSym)
 
 grpFill = "Fill — הגדרת גאפ"
-fvgOn        = input.bool(true, "זהה FVG (שלושה נרות)", group = grpFill)
-volImbOn     = input.bool(true, "זהה VI — גאפ סגירה/פתיחה", group = grpFill)
+fvgOn = true
+volImbOn = true
 // הרחבת גאפים לגופי הנרות — הוסרה. FVG בגבולות הפתילים; VI נספר כגאפ בפני עצמו.
 extendBodies = false
 viMinTicks   = input.int(4, "VI לבד — מינימום טיקים", minval = 1, maxval = 100, group = grpFill)
 viMergeTicks = 1
-maxGaps      = input.int(60, "מקסימום גאפים במיכל", minval = 5, maxval = 200, group = grpFill)
+maxGaps = 60
 
 // QS — חלונות זמן חמים, על שבירות SSMT/HSSMT (כמו ב-SSMT + HSSMT)
 grpQS   = "רצפי QS"
@@ -52,11 +52,9 @@ qsMode  = input.string("סמן ★ בשבירה ב-QS", "QS — חלונות ז�
 hotList = input.string("111,114,141,144,411,414,441,444,222,333", "רצפים חמים", group = grpQS, tooltip = "מופרדים בפסיקים. שלוש רמות רצופות שיוצרות אחד מהרצפים = חלון QS.")
 
 grpPsp = "PSP"
-ymWeak   = input.bool(true, "כלול חולשת נכס 3 (יומי ומעלה)", group = grpPsp)
-wickKill = input.bool(true, "בטל PSP לפי פתיל", tooltip = "כבוי = רק סגירה מעבר לרמה מבטלת.", group = grpPsp)
-pspDepth = input.int(5, "כמה PSP לזכור לכל מסגרת", minval = 1, maxval = 10, group = grpPsp)
-pspBoth  = input.bool(true, "נר שהוא גם סווינג היי וגם סווינג לואו — שני PSP", group = grpPsp, tooltip = "דלוק: נר כזה יוצר שני PSP נפרדים — לעליות (על השפל) ולירידות (על השיא). כל אחד חי ונלקח לבד.\nכבוי (כמו ב-ADI): רק אחד — לפי מספר הנכסים שעשו סווינג בכל צד, ובשוויון לירידות.")
-pspPartSt = input.string("צורה חלולה", "PSP שנכס אחר כבר לקח", options = ["צורה חלולה", "רגיל"], group = grpPsp, tooltip = "PSP שעדיין חי (הנכס של הגרף לא לקח אותו), אבל נכס אחר שבשבירה כבר עבר את הקצה של נר הסווינג אצלו.\nצורה חלולה: ● ← ○, ■ ← □, ◆ ← ◇, ★ ← ☆, ▲ ← △ — באותו צבע ובאותו חוזק של PSP רגיל.")
+wickKill = true
+pspDepth = 5
+pspBoth = true
 pspNames   = input.bool(false, "PSP — כתוב באיזה נכס הנר הוא סווינג", group = grpPsp, tooltip = "כתב קטן ליד הסימון: הנכסים שבהם נר ה-PSP הוא סווינג (ב-PSP מגמתי — שבהם הוא הקצה של הריצה).\nPSP מגמתי (מיידי) מסומן באותה צורה, מדרגה אחת גדול יותר.")
 pspLegK    = input.float(3.0, "PSP מגמתי — גודל רגל מינימלי (× נר ממוצע)", minval = 0.5, maxval = 20, step = 0.5, group = grpPsp)
 pspEarly   = input.bool(true, "PSP מיידי בסווינג מגמה (ניסוי)", group = grpPsp, tooltip = "PCP שהנר שלו הוא הקצה של רגל גדולה (באחד הנכסים), לפי מבנה הגרף: הרגל היא כל מה שקרה מאז שהמחיר היה לאחרונה מעבר לנר, והיא לפחות K פעמים הנר הממוצע שלה. בלי ספירת נרות. תיקונים באמצע מותרים; גם סוף של תיקון גדול נחשב. נרשם כ-PSP חי כבר בסגירה שלו, מסומן בחץ. אם הנר הבא לוקח את הקצה — מתבטל כרגיל. לא ב-1m.")
@@ -64,50 +62,43 @@ livePend = input.bool(true, "Fill שנבנית בנר שעוד לא נסגר (ב
 showPend = input.bool(true, "סמן נר PCP שעוד לא הוכרע", tooltip = "נר שנסגר עם דיברגנס ומחכה לסגירה הבאה כדי לדעת אם הוא סווינג (PSP).\nעל הגרף — נקודה מעל הנר, והיא נעלמת ברגע שהנר כבר לא יכול להיות סווינג.\nבצד — מ-5m ומעלה: ◦PCP והשעה של הנר, בסוף השורה (בצבע הזוג כשזה 3·4).", group = grpPsp)
 colPend  = input.color(color.new(#000000, 0), "צבע PCP ממתין", tooltip = "על ערכת נושא כהה — להחליף ללבן.", group = grpPsp)
 
-grpLogic = "לוגיקה"
-blockDeadWeek = input.bool(true, "חסום שבירות בשבוע מת (4H)", group = grpLogic)
+blockDeadWeek = true
 
 grpVis = "תצוגה על הגרף"
 colBull    = input.color(#26a69a, "שורי", group = grpVis)
 colBear    = input.color(#ef5350, "דובי", group = grpVis)
 colPair    = input.color(#ab47bc, "זוג 3·4", group = grpVis)
 lblSize    = input.string("small", "גודל כיתוב", options = ["tiny", "small", "normal"], group = grpVis)
-showBox    = input.bool(true, "Fill — קופסת גאפ", group = grpVis)
+showBox = true
 boxTransp  = input.int(90, "Fill — שקיפות הקופסה", minval = 50, maxval = 98, group = grpVis)
-fillMark   = input.string("חץ", "Fill — סימון הנר שעשה את ה-fill", options = ["חץ", "קו אנכי", "כבוי"], group = grpVis)
-markTransp = input.int(65, "שקיפות הקו האנכי", minval = 0, maxval = 95, group = grpVis)
-showLine   = input.bool(true, "SSMT — קו שבירה", group = grpVis)
-linePad    = input.float(0.1, "SSMT — מרווח הקו מהנרות (ATR)", minval = 0.0, maxval = 3.0, step = 0.05, group = grpVis)
+showLine = true
+linePad = 0.1
 pspSize    = input.string("normal", "PSP — גודל הסימון", options = ["tiny", "small", "normal", "large", "huge"], group = grpVis)
 pspGlyph   = input.string("עיגול ●", "PSP — צורת הסימון", options = ["עיגול ●", "נקודה •", "ריבוע ■", "יהלום ◆", "כוכב ★", "איקס ✕", "חץ ⬇", "משולש ▲"], group = grpVis, tooltip = "חץ ומשולש מצביעים לפי הכיוון. טקסט משלי — שני השדות שמתחת.")
 pspOffT    = input.int(20, "PSP ממתין על הגרף — שקיפות", minval = 0, maxval = 80, group = grpVis, tooltip = "PSP חי בכיוון ההפוך לשבירה האחרונה. 0 = בדיוק כמו פעיל. נפרד מהשקיפות של ה-✗ בצד.")
 pspGap     = input.int(15, "PSP — מרחק הסימון מהנר (% מ-ATR)", minval = 0, maxval = 300, group = grpVis, tooltip = "0 = הסימון יושב על הפתיל עצמו. נמדד באחוז מ-ATR, כדי שאותו מספר ייתן אותו מרווח בכל נכס ובכל מסגרת.")
 
-ssChain  = input.bool(true, "SSMT — שרשרת שבירות באותו מחזור", group = grpVis, tooltip = "במסגרת הגרף: כשאותה SSMT נמשכת לאורך כמה תת-מחזורים (למשל Q3 לקח את Q2, ואז Q4 לקח את Q3 — ו-ES לא), כל שבירה מצוירת בקו משלה, צמודות זו לזו, עם הרצף שלה (221-222, 222-223).\nבמסגרות אחרות — רק בצד, כמו קודם.")
 peekOn   = input.bool(true, "הצצה: גם השבירות הממתינות על הגרף", group = grpVis, tooltip = "בכל טעינה של הסקריפט (פתיחת גרף / החלפת מסגרת) — גם השבירות החיות שכרגע ✗ מצוירות על הגרף, דהויות, למשך מספר השניות שבחרת, ואז נעלמות.")
 peekSec  = input.int(10, "הצצה — כמה שניות", minval = 1, maxval = 600, group = grpVis)
 
 grpCor = "הצד"
 cornerOn   = input.bool(true, "הצג את השבירות בצד", group = grpCor)
 cornerPosI = input.string("שמאל למטה", "מיקום", options = ["שמאל למטה", "שמאל באמצע", "שמאל למעלה", "ימין למטה", "ימין באמצע", "ימין למעלה"], group = grpCor)
-cornerSz   = input.string("tiny", "גודל טקסט", options = ["tiny", "small", "normal"], group = grpCor)
 cornerWhen = input.bool(true, "Q ושעה ליד האחרונה", group = grpCor, tooltip = "ה-Q (הרבע שבו נוצרה השבירה) — רק בשורות של 4H ומעלה. ב-1m עד 1H — רק השעה.")
 cornerAllT = input.bool(true, "שעה ליד כל שבירה בצד", group = grpCor, tooltip = "גם ליד הפעילות וה-✗ — כדי לראות מה נוצר לפני מה. PSP — שעת נר הסווינג; Fill ו-SSMT — שעת הנר שעשה את השבירה.")
 offFade    = input.int(60, "שקיפות ממתינה (✗)", minval = 0, maxval = 90, group = grpCor, tooltip = "ממתינה נכתבת בצבע שלה (זוג 3·4 — בצבע הזוג), רק דהוי.")
 tblSz      = input.string("small", "גודל הטבלה (טקסט)", options = ["tiny", "small", "normal", "large"], group = grpCor, tooltip = "tiny = הכי קטן ש-TradingView מאפשר.")
-tblStyle   = input.string("רך", "טבלה — סגנון", options = ["רך", "מסגרת"], group = grpCor, tooltip = "רך = בלי מסגרת, בלי קווים ובלי רקע — כמו שורות ה-TMO/TWO: טקסט בלבד, כותרות ושמות המסגרות באפור.\nמסגרת = הטבלה המודפסת: קווים שחורים ורקע אטום.")
 tblHdr     = input.bool(true, "טבלה — שורת כותרות", group = grpCor)
+tbl2St     = input.bool(true, "טבלה — 2 סטייג' (שם המסגרת בצבע הכיוון)", group = grpCor, tooltip = "כשהכיוון של מסגרת זהה לכיוון של המסגרת שמעליה — שם המסגרת נצבע בצבע הכיוון. אחרת — אפור.")
 ageMode    = input.string("דהויות", "גרף — שבירות פעילות ישנות יותר", options = ["דהויות", "רק האחרונה מכל סוג"], group = grpVis, tooltip = "דהויות = כל שבירה פעילה ישנה יותר שקופה יותר (לפי הדהייה למטה).\nרק האחרונה מכל סוג = על הגרף רק ה-Fill, ה-SSMT וה-PSP הפעילים האחרונים; השאר בטבלה.")
 ageFade    = input.int(20, "גרף — דהייה לפי גיל (לכל שבירה ישנה יותר)", minval = 0, maxval = 40, group = grpVis, tooltip = "השבירה האחרונה בצבע מלא; כל שבירה ישנה יותר שקופה יותר בכמה שבחרת (עד 70). 0 = בלי דהייה.")
-tblDir     = input.bool(false, "טבלה — עמודת כיוון", group = grpCor, tooltip = "כבוי = הכיוון נקרא מהצבע של הפעילות. כשהכיוון בא ממסגרת גבוהה (אין למסגרת שבירה פעילה משלה) — בעמודת הפעילות כתוב למשל ▼ (15m).")
 tblOppAll  = input.bool(true, "טבלה — כל הנגדיות", group = grpCor, tooltip = "דלוק = כל הנגדיות החיות, מקובצות לפי כיוון (▼F1 F2 P · ▲S).\nכבוי = רק האחרונה מכל סוג.")
 tblOppSz   = input.string("tiny", "טבלה — גודל הכתב בנגדיות", options = ["tiny", "small", "normal", "large"], group = grpCor, tooltip = "רק עמודת הנגדיות. tiny = הכי קטן ש-TradingView מאפשר — חוסך רוחב.")
-tblOppT    = input.bool(true, "טבלה — שעות בעמודת הנגדיות", group = grpCor, tooltip = "כבוי = בנגדיות רק הסוג והחץ (▼F2 · ▼P) — הטבלה צרה יותר.")
 cornerLift = input.int(2, "הרם את השורות (שורות ריקות)", minval = 0, maxval = 8, group = grpCor, tooltip = "שורות ריקות בין השורות לקצה המסך — כדי שלא ייפלו על אינדיקטור אחר באותה פינה.")
 
 grpAl = "התראות"
 // ניסוי: שבירה חדשה במסגרת גבוהה גוברת על הכיוון של המסגרות שמתחתיה
-cascadeOn = input.bool(true, "שבירה במסגרת גבוהה גוברת על הנמוכות (ניסוי)", group = "הכלל", tooltip = "דלוק: שבירה במסגרת נמוכה (1m) הופכת ל-✗ כשאחריה נוצרה שבירה פעילה הפוכה במסגרת גבוהה יותר (5m). שבירת 1m שנוצרה אחרי ה-5m — לא מושפעת, גם אם היא נגד ה-5m.\nכשהשבירה הגבוהה מתה — היא מפסיקה להשפיע, והנמוכות חוזרות.\nמי לפני מי: לפי השעה של השבירה כפי שכתובה בצד (PSP — נר הסווינג; Fill שעלה דרגה — נר העלייה).\nבצד: ⇡5m ליד שם המסגרת = אין לה שבירה משלה שקובעת, והכיוון שלה בא מ-5m.\nכבוי: כל מסגרת לעצמה.")
+cascadeOn = true
 alertOn = input.bool(true, "התראה על כל שבירה חדשה (5m ומעלה)", group = grpAl, tooltip = "Fill חדש או שעלה דרגה, SSMT/HSSMT חדשה (או S שהפכה ל-H), PSP חדש — בכל מסגרת מ-5m ומעלה שהאינדיקטור מחשב.\nכדי לקבל אותן: Alert על האינדיקטור עם התנאי Any alert() function call. הן רצות בשרתי TradingView גם כשהגרף סגור.")
 
 grpMtf = "מסגרות זמן"
@@ -169,7 +160,6 @@ isM1    = timeframe.ismonthly and timeframe.multiplier == 1
 tfClass = isD1 ? 6 : isW1 ? 7 : isM1 ? 8 : tfSec == 60 ? 1 : tfSec == 300 ? 2 : tfSec == 900 ? 3 : tfSec == 3600 ? 4 : tfSec == 14400 ? 5 : 0
 
 f_clsName(int c) => c == 8 ? "Mo" : c == 7 ? "1W" : c == 6 ? "1D" : c == 5 ? "4H" : c == 4 ? "1H" : c == 3 ? "15m" : c == 2 ? "5m" : c == 1 ? "1m" : "?"
-f_cycName(int c) => c == 1 ? "22.5m" : c == 2 ? "90m" : c == 3 ? "Session" : c == 4 ? "Day" : c == 5 ? "Week" : c == 6 ? "QQ" : c == 7 ? "Qtr" : "Year"
 
 // ═══════════════════════════════════════════════════════════════════
 // מחזורים — Quarterly Theory, שעון ניו יורק, היום נפתח ב-18:00
@@ -955,9 +945,6 @@ f_nms(bool a, bool b, bool c, string na1, string na2, string na3) =>
     string r2 = b ? (r1 == "" ? na2 : r1 + "/" + na2) : r1
     c ? (r2 == "" ? na3 : r2 + "/" + na3) : r2
 
-// הנר שנסגר עכשיו מעל השיא / מתחת לשפל של הקודם — עוד יכול להיות סווינג (PSP מיידי)
-f_upH(array<float> q) => not na(array.get(q, 1)) and array.get(q, 1) > array.get(q, 10)
-f_dnL(array<float> q) => not na(array.get(q, 2)) and array.get(q, 2) < array.get(q, 11)
 f_msk(bool a, bool b, bool c) => (a ? 1 : 0) + (b ? 2 : 0) + (c ? 4 : 0)
 
 f_canSw(array<float> q) => array.get(q, 1) > array.get(q, 10) or array.get(q, 2) < array.get(q, 11)
@@ -1274,7 +1261,7 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
             bool okY = not na(dY)
             bool divP = okN and okE and dN != dE
             bool divY = f_divY(okY, dY, okE, dE, okN, dN)
-            bool divW = ymWeak and e.cls >= 6 and okY and dY < 0 and ((okE and dE > 0) or (okN and dN > 0)) and not divP and not divY
+            bool divW = false
             if divP or divY or divW
                 bool ymIn = divY or divW
                 int  nHi  = (f_swH(q1) ? 1 : 0) + (f_swH(q2) ? 1 : 0) + ((ymIn and f_swH(q3)) ? 1 : 0)
@@ -1309,7 +1296,7 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
         bool xoY = not na(xY)
         bool xP  = xoN and xoE and xN != xE
         bool xYm = f_divY(xoY, xY, xoE, xE, xoN, xN)
-        bool xYw = ymWeak and e.cls >= 6 and xoY and xY < 0 and ((xoE and xE > 0) or (xoN and xN > 0)) and not xP and not xYm
+        bool xYw = false
         e.pnd  := (xP or xYm or xYw) and (f_canSw(q1) or f_canSw(q2) or ((xYm or xYw) and f_canSw(q3)))
         e.pndP := use4 and xoY and not na(xR) and xY != xR and (f_canSw(q3) or f_canSw(q4))
         e.pndT := t
@@ -2050,47 +2037,10 @@ f_drawFill(Eng e, Cand c, bool dim) =>
     if showBox and not na(gt)
         array.push(dBx, box.new(left = g.originT, top = gt, right = time, bottom = gb, xloc = xloc.bar_time, border_color = color.new(col, 100), border_width = 0, bgcolor = color.new(col, boxTransp), text = txt, text_color = col, text_size = size.tiny, text_halign = text.align_right, text_valign = text.align_center))
     else
+        // אין קופסה (הנכס של הגרף לא חלק מהגאפ, למשל שבירת זוג על NQ) — תווית וחץ על נר ה-fill
         array.push(dLb, label.new(g.fTime, close, up ? "\n\n" + txt : txt + "\n\n", xloc = xloc.bar_time, yloc = up ? yloc.belowbar : yloc.abovebar, style = label.style_none, textcolor = col, size = lblSize))
-    if fillMark == "קו אנכי"
-        array.push(dLn, line.new(g.fTime, low, g.fTime, high, xloc = xloc.bar_time, extend = extend.both, color = color.new(col, markTransp), style = line.style_dotted, width = 1))
-    else if fillMark == "חץ"
         array.push(dLb, label.new(g.fTime, close, "", xloc = xloc.bar_time, yloc = up ? yloc.belowbar : yloc.abovebar, style = up ? label.style_arrowup : label.style_arrowdown, color = col, textcolor = col, size = size.small))
     0
-
-// הקיצון / מיקומו של תת-מחזור idx; idx = גודל המערך = תת-המחזור הנוכחי
-f_accAt(Acc a, bool isBull, bool isH, int idx) =>
-    array<float> v = f_accA(a, isBull, isH)
-    idx < array.size(v) ? array.get(v, idx) : f_accV(a, isBull, isH)
-
-f_posAt(Acc a, bool isBull, bool isH, int idx) =>
-    array<int> v = f_accPA(a, isBull, isH)
-    idx < array.size(v) ? array.get(v, idx) : f_accP(a, isBull, isH)
-
-// שבירה בין שני תת-מחזורים צמודים בלבד: הקיצונים של j מול של i. אותם חוקים כמו
-// f_findTri / f_findPair. 0 = אין · 1 = SSMT · 2 = HSSMT
-f_ssPair(Eng e, bool isBull, bool pair, int i, int j) =>
-    int    r  = 0
-    string nm = ""
-    if pair
-        bool yw = f_beyond(isBull, f_accAt(e.a3, isBull, false, j), f_accAt(e.a3, isBull, false, i))
-        bool rw = f_beyond(isBull, f_accAt(e.a4, isBull, false, j), f_accAt(e.a4, isBull, false, i))
-        bool yc = f_beyond(isBull, f_accAt(e.a3, isBull, true, j), f_accAt(e.a3, isBull, true, i))
-        bool rc = f_beyond(isBull, f_accAt(e.a4, isBull, true, j), f_accAt(e.a4, isBull, true, i))
-        r := yc != rc ? 2 : yw != rw ? 1 : 0
-        nm := r == 2 ? f_str2(yc, rc) : r == 1 ? f_str2(yw, rw) : ""
-    else
-        bool nw = f_beyond(isBull, f_accAt(e.a1, isBull, false, j), f_accAt(e.a1, isBull, false, i))
-        bool ew = f_beyond(isBull, f_accAt(e.a2, isBull, false, j), f_accAt(e.a2, isBull, false, i))
-        bool yw = f_beyond(isBull, f_accAt(e.a3, isBull, false, j), f_accAt(e.a3, isBull, false, i))
-        bool nc = f_beyond(isBull, f_accAt(e.a1, isBull, true, j), f_accAt(e.a1, isBull, true, i))
-        bool ec = f_beyond(isBull, f_accAt(e.a2, isBull, true, j), f_accAt(e.a2, isBull, true, i))
-        bool yc = f_beyond(isBull, f_accAt(e.a3, isBull, true, j), f_accAt(e.a3, isBull, true, i))
-        bool hV = isBull ? (nc or ec) and not (nc and ec and yc) : (nc or ec or yc) and not (nc and ec)
-        bool wV = isBull ? (nw or ew) and not (nw and ew and yw) : (nw or ew or yw) and not (nw and ew)
-        r := hV ? 2 : wV ? 1 : 0
-        nm := r == 2 ? f_str(nc, ec, yc, isBull) : r == 1 ? f_str(nw, ew, yw, isBull) : ""
-    // הנכסים שעשו את השבירה (עברו את הקיצון), מופרדים ב-/
-    [r, str.replace_all(nm, " ", "/")]
 
 f_drawSS(Eng e, Cand c, bool dim) =>
     int    k      = c.ix
@@ -2126,39 +2076,6 @@ f_drawSS(Eng e, Cand c, bool dim) =>
         else
             string pad = str.repeat("\n", nSt * 3)
             array.push(dLb, label.new(b2, close, isBull ? "\n" + pad + txt : txt + "\n" + pad, xloc = xloc.bar_time, yloc = isBull ? yloc.belowbar : yloc.abovebar, style = label.style_none, textcolor = col, size = lblSize, textalign = text.align_center))
-        // שרשרת: אחורה, כל עוד תת-המחזור הקודם נשבר ע"י זה שאחריו באותו כיוון —
-        // קו לכל זוג (i → i+1) על נכס הגרף, עם הרצף שלו מתחת/מעל
-        if ssChain and onCh and showLine
-            int  sc = e.cls + 1
-            int  jj = ri
-            int  ii = ri - 1
-            int  nS = 0
-            while ii >= 0 and nS < 6
-                [pt, pNm] = f_ssPair(e, isBull, k >= 2, ii, jj)
-                if pt == 0
-                    ii := -1
-                else
-                    bool  hh = pt == 2
-                    float q1 = f_accAt(acc, isBull, hh, ii)
-                    float q2 = f_accAt(acc, isBull, hh, jj)
-                    int   t1 = f_posAt(acc, isBull, hh, ii)
-                    int   t2 = f_posAt(acc, isBull, hh, jj)
-                    if t2 > t1 and not na(q1) and not na(q2)
-                        float pd = atrCh * linePad
-                        array.push(dLn, line.new(t1, isBull ? q1 - pd : q1 + pd, t2, isBull ? q2 - pd : q2 + pd, xloc = xloc.bar_time, color = col, width = 1))
-                        string cT = (qsUseCls(e.cls) ? f_qsChain(sc, t1) + "-" + f_qsChain(sc, t2) : (hh ? "H" : "S")) + (pNm != "" ? " · " + pNm : "")
-                        // ליד סוף הקו של השרשרת, לפי מחיר; אם כבר יש תווית על הנר הזה — הלאה ממנה
-                        int nC = 0
-                        for [ci, ct] in ssLT
-                            if ct == t2 and array.get(ssLU, ci) == isBull
-                                nC += 1
-                        array.push(ssLT, t2)
-                        array.push(ssLU, isBull)
-                        float oc = pd + nz(atrCh) * (0.2 + 0.9 * nC)
-                        array.push(dLb, label.new(t2, isBull ? q2 - oc : q2 + oc, cT, xloc = xloc.bar_time, yloc = yloc.price, style = isBull ? label.style_label_up : label.style_label_down, color = color.new(color.black, 100), textcolor = col, size = size.tiny, textalign = text.align_center))
-                    jj := ii
-                    ii -= 1
-                    nS += 1
     0
 
 f_glyph(bool bear) =>
@@ -2166,33 +2083,17 @@ f_glyph(bool bear) =>
 
 f_colP(PBrk b) => b.pair ? colPair : b.dir == 1 ? colBull : colBear
 
-// נכס אחר בשבירה כבר לקח את הקצה שלו — בסגירה, או בנר שעוד לא נסגר
-f_pspPart(Eng e, PBrk b) =>
-    bool p = b.part
-    if not p and wickKill
-        int aN = b.pair ? 2 : 0
-        int aE = b.pair ? 3 : 1
-        float rN = b.dir == -1 ? array.get(e.rH, aN) : array.get(e.rL, aN)
-        float rE = b.dir == -1 ? array.get(e.rH, aE) : array.get(e.rL, aE)
-        float rY = b.dir == -1 ? array.get(e.rH, 2) : array.get(e.rL, 2)
-        p := f_taken(b.nq, b.dir, rN, rN) or f_taken(b.es, b.dir, rE, rE) or (not b.pair and f_taken(b.ym, b.dir, rY, rY))
-    p
-
-f_hollow(string g) =>
-    g == "●" ? "○" : g == "■" ? "□" : g == "◆" ? "◇" : g == "★" ? "☆" : g == "▲" ? "△" : g == "▼" ? "▽" : g == "•" ? "◦" : g == "⬇" ? "⇩" : g == "⬆" ? "⇧" : g
-
 f_drawPsp(Eng e, PBrk b, color col0) =>
     bool  bear  = b.dir == -1
-    bool  part  = pspPartSt != "רגיל" and f_pspPart(e, b)
+
     // PSP מגמתי — חץ (▼/▲), מדרגה אחת גדול יותר; PSP רגיל — הצורה שבחרת
     string gl0  = b.early ? (bear ? "▼" : "▲") : f_glyph(bear)
-    string hl   = f_hollow(gl0)
-    bool  useH  = part and pspPartSt == "צורה חלולה"
+
     color col   = col0
     string tip = "PSP " + (b.early ? "מגמתי " : "") + (bear ? "▼ " : "▲ ") + (b.sw != "" ? "סווינג ב-" + b.sw + " · " : "") + f_holds(b) + " · " + str.format_time(e.cls >= 6 ? b.born + 21600000 : b.born, e.cls >= 6 ? "dd.MM" : "HH:mm", TZ)
     float gap  = nz(atrCh) * pspGap / 100.0
     string qN  = f_qsNum(e.cls, b.born)
-    string gl1 = useH ? hl : gl0
+    string gl1 = gl0
     // מספר ה-QS — בצד הרחוק מהנר (מעל ב-▼, מתחת ב-▲)
     string gl  = qN == "" ? gl1 : bear ? qN + "\n" + gl1 : gl1 + "\n" + qN
     // PSP רגיל — הכי קטן (גם הכיתוב שלו); PSP מגמתי — בגודל שבחרת
@@ -2376,7 +2277,7 @@ var table cTb2 = table.new(cornerPos, 8, 11 + cornerLift, border_width = 1)
 
 // טבלה רכה: עמודה מפרידה (-) בין כיוון · פעילות · נגדיות · PCP, כמו ב-TMO/TWO.
 // עמודה לוגית c → עמודה בטבלה; במסגרת — אותה עמודה.
-f_tc(int c) => tblStyle == "רך" and c >= 2 ? 2 * c - 1 : c
+f_tc(int c) => c >= 2 ? 2 * c - 1 : c
 
 
 // פורמט השעה בצד: עד 4H — שעה בלבד (קצר). יומי ומעלה — תאריך.
@@ -2403,7 +2304,7 @@ if barstate.islast
     if cornerOn and tfClass != 0
         // מסגרת: כמו טבלה מודפסת — רקע אטום בצבע הגרף, מסגרת וקווים דקים.
         // רך: טקסט בלבד, בלי קווים ובלי רקע.
-        bool  soft = tblStyle == "רך"
+        bool  soft = true
         color none = color.new(color.black, 100)
         table.set_border_color(cTb2, soft ? none : chart.fg_color)
         table.set_frame_color(cTb2, soft ? none : chart.fg_color)
@@ -2415,14 +2316,18 @@ if barstate.islast
         if tblHdr
             array<string> hd = array.from("", "כיוון", "פעילות", "נגדיות", "PCP")
             for i = 0 to 4
-                table.cell(cTb2, f_tc(i), row, i != 1 or tblDir ? array.get(hd, i) : "", text_color = soft ? color.gray : chart.fg_color, text_size = tblSz, bgcolor = hBg)
+                table.cell(cTb2, f_tc(i), row, i != 1 ? array.get(hd, i) : "", text_color = soft ? color.gray : chart.fg_color, text_size = tblSz, bgcolor = hBg)
             row += 1
+        // 2 סטייג': כיוון המסגרת שווה לכיוון המסגרת שמעליה — שם המסגרת בצבע הכיוון
+        int upD = 0
         for cls = 8 to 1
             for k = 0 to array.size(allEng) - 1
                 Eng e = array.get(allEng, k)
                 if f_useE(k) and e.cls == cls and row <= 10
                     array<Cand> cs = f_cands(e)
                     int  eD  = array.get(effD, k)
+                    bool two = tbl2St and eD != 0 and eD == upD
+                    upD := eD
                     int  eS  = array.get(effS, k)
                     int  li  = f_leadIn(cs, eD, cls)
                     bool pdT = showPend and cls >= 2 and e.pnd
@@ -2498,7 +2403,7 @@ if barstate.islast
                                     array.push(oTy, c.typ)
                                     if oFd == 0
                                         oFd := c.dir
-                                    string it = f_dispTx(c, cs) + (cornerAllT and tblOppT ? " " + f_tmTx(c, cls) : "")
+                                    string it = f_dispTx(c, cs)
                                     if c.dir == 1
                                         oUp := oUp + (oUp == "" ? "" : " ") + it
                                     else
@@ -2512,11 +2417,10 @@ if barstate.islast
                         // PCP ממתין — בסוף העמודה של הקבוצה שלו (שלישייה / זוג)
                         string pdx = "◦PCP " + f_tmStr(e.pndT, cls)
 
-                        table.cell(cTb2, 0, rr, f_clsName(cls), text_color = cls == tfClass ? chart.fg_color : color.gray, text_size = tblSz, bgcolor = cBg)
-                        table.cell(cTb2, 1, rr, tblDir ? dTx : "", text_color = dC, text_size = tblSz, bgcolor = cBg)
+                        table.cell(cTb2, 0, rr, f_clsName(cls), text_color = two ? (eD == 1 ? colBull : colBear) : cls == tfClass ? chart.fg_color : color.gray, text_size = tblSz, bgcolor = cBg)
                         // פעילות: השלישייה והזוג יחד — כמו בשורה, האחרונה ראשונה
                         // בלי עמודת כיוון: כיוון שבא ממסגרת גבוהה נכתב בפעילות
-                        string aX = not tblDir and eD != 0 and eS != cls ? dTx + (tA != "" ? " · " + tA : "") : tA
+                        string aX = eD != 0 and eS != cls ? dTx + (tA != "" ? " · " + tA : "") : tA
                         table.cell(cTb2, f_tc(2), rr, aX, text_color = dC, text_size = tblSz, bgcolor = cBg)
                         // נר שעוד לא הוכרע (PCP) — בעמודה משלו, לא עם השבירות
                         string lvX = livePend ? f_livePend(e) : ""
@@ -2534,7 +2438,7 @@ if barstate.islast
 if barstate.islast
     table.clear(cTbl, 0, 0, 13, 9 + cornerLift)
     if cornerOn and tfClass == 0
-        table.cell(cTbl, 0, rowOff, "QT CC — מסגרת לא נתמכת (1m · 5m · 15m · 1H · 4H · D · W · M)", text_color = color.gray, text_size = cornerSz, bgcolor = bgClr)
+        table.cell(cTbl, 0, rowOff, "QT CC — מסגרת לא נתמכת (1m · 5m · 15m · 1H · 4H · D · W · M)", text_color = color.gray, text_size = size.tiny, bgcolor = bgClr)
 
 // ═══════════════════════════════════════════════════════════════════
 // PCP ממתין על הגרף — כמו ב-ADI
@@ -2553,7 +2457,7 @@ dN0 = f_dirC(c1O, c1C)
 dE0 = f_dirC(c2O, c2C)
 dY0 = f_dirC(c3O, c3C)
 dR0 = f_dirC(c4O, c4C)
-wkOk   = ymWeak and tfClass >= 6
+wkOk   = false
 pDivP  = not na(dN0) and not na(dE0) and dN0 != dE0
 pDivY  = not na(dY0) and dY0 > 0 and (dE0 < 0 or dN0 < 0)
 pDivW  = wkOk and not na(dY0) and dY0 < 0 and (dE0 > 0 or dN0 > 0) and not pDivP and not pDivY
