@@ -1,4 +1,4 @@
-// v22 · 2026-12-28
+// v23 · 2026-12-28
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -89,7 +89,7 @@ cornerAllT = input.bool(true, "שעה ליד כל שבירה בצד", group = gr
 offFade    = input.int(60, "שקיפות ממתינה (✗)", minval = 0, maxval = 90, group = grpCor, tooltip = "ממתינה נכתבת בצבע שלה (זוג 3·4 — בצבע הזוג), רק דהוי.")
 tblSz      = input.string("small", "גודל הטבלה (טקסט)", options = ["tiny", "small", "normal", "large"], group = grpCor, tooltip = "tiny = הכי קטן ש-TradingView מאפשר.")
 tblHdr     = input.bool(true, "טבלה — שורת כותרות", group = grpCor)
-tbl2St     = input.bool(true, "טבלה — 2 סטייג' (שם המסגרת בצבע הכיוון)", group = grpCor, tooltip = "כשהכיוון של מסגרת זהה לכיוון של המסגרת שמעליה — שם המסגרת נצבע בצבע הכיוון. אחרת — אפור.")
+tbl2St     = input.bool(true, "טבלה — 2 סטייג' (שם המסגרת בצבע הכיוון)", group = grpCor, tooltip = "כשיש לפחות שתי מסגרות באותו כיוון (צמודות או בדילוג, למשל 1H ו-5m) — שמות שתיהן נצבעים בצבע הכיוון. מסגרת שהכיוון שלה לבד — אפור.")
 ageMode    = input.string("דהויות", "גרף — שבירות פעילות ישנות יותר", options = ["דהויות", "רק האחרונה מכל סוג"], group = grpVis, tooltip = "דהויות = כל שבירה פעילה ישנה יותר שקופה יותר (לפי הדהייה למטה).\nרק האחרונה מכל סוג = על הגרף רק ה-Fill, ה-SSMT וה-PSP הפעילים האחרונים; השאר בטבלה.")
 ageFade    = input.int(20, "גרף — דהייה לפי גיל (לכל שבירה ישנה יותר)", minval = 0, maxval = 40, group = grpVis, tooltip = "השבירה האחרונה בצבע מלא; כל שבירה ישנה יותר שקופה יותר בכמה שבחרת (עד 70). 0 = בלי דהייה.")
 tblOppAll  = input.bool(true, "טבלה — כל הנגדיות", group = grpCor, tooltip = "דלוק = כל הנגדיות החיות, מקובצות לפי כיוון (▼F1 F2 P · ▲S).\nכבוי = רק האחרונה מכל סוג.")
@@ -2308,17 +2308,22 @@ if barstate.islast
             for i = 0 to 4
                 table.cell(cTb2, f_tc(i), row, i != 1 ? array.get(hd, i) : "", text_color = soft ? color.gray : chart.fg_color, text_size = tblSz, bgcolor = hBg)
             row += 1
-        // 2 סטייג': כיוון המסגרת שווה לכיוון המסגרת שמעליה — שם המסגרת בצבע הכיוון
-        int upD = 0
+        // 2 סטייג': מסגרת שיש לפחות עוד מסגרת אחת באותו כיוון (מעליה או מתחתיה, גם בדילוג)
+        // — שם המסגרת בצבע הכיוון, בשתיהן
+        int nUp = 0
+        int nDn = 0
+        for k = 0 to array.size(allEng) - 1
+            if f_useE(k)
+                nUp += array.get(effD, k) == 1 ? 1 : 0
+                nDn += array.get(effD, k) == -1 ? 1 : 0
         for cls = 8 to 1
             for k = 0 to array.size(allEng) - 1
                 Eng e = array.get(allEng, k)
                 if f_useE(k) and e.cls == cls and row <= 10
                     array<Cand> cs = f_cands(e)
                     int  eD  = array.get(effD, k)
-                    bool two = tbl2St and eD != 0 and eD == upD
+                    bool two = tbl2St and ((eD == 1 and nUp >= 2) or (eD == -1 and nDn >= 2))
                     int  tT  = array.get(effT, k)
-                    upD := eD
                     int  eS  = array.get(effS, k)
                     int  li  = f_leadIn(cs, eD, cls)
                     bool pdT = showPend and cls >= 2 and e.pnd
