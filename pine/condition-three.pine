@@ -1,4 +1,4 @@
-// v15 · 2026-12-21
+// v16 · 2026-12-28
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -912,12 +912,13 @@ type Eng
     int           tDn        = 0
     array<float>  lh                  // גבוהים/נמוכים/זמנים של הנרות האחרונים, לכל נכס ברצף: [נכס*LEGM + i]
     array<float>  ll
+    array<bool>   sWk                 // HSSMT חזקה: הנכס שסגר מעבר לקח גם את הקיצון בפתיל (את הנזילות)
     array<string> eKeys               // PSP מיידי שכבר נרשם (קבוצה/כיוון/נר) — לא נרשם שוב באישור
     array<int>    alS                 // התראות שממתינות: מספר רץ והטקסט
     int           alC        = 0
     array<string> alT
 
-f_newEng(int c) => Eng.new(cls = c, h1 = array.new_float(8, na), h2 = array.new_float(8, na), h3 = array.new_float(8, na), h4 = array.new_float(8, na), gaps = array.new<Gap>(), a1 = f_newAcc(), a2 = f_newAcc(), a3 = f_newAcc(), a4 = f_newAcc(), sTy = array.new_int(4, 0), sRi = array.new_int(4, -1), sSq = array.new_int(4, 0), sTm = array.new_int(4, 0), sLb = array.new_string(4, ""), pT = array.new<PBrk>(), pP = array.new<PBrk>(), rH = array.new_float(4, na), rL = array.new_float(4, na), alS = array.new_int(), alT = array.new_string(), eKeys = array.new_string(), lh = array.new_float(4 * LEGM, na), ll = array.new_float(4 * LEGM, na))
+f_newEng(int c) => Eng.new(cls = c, h1 = array.new_float(8, na), h2 = array.new_float(8, na), h3 = array.new_float(8, na), h4 = array.new_float(8, na), gaps = array.new<Gap>(), a1 = f_newAcc(), a2 = f_newAcc(), a3 = f_newAcc(), a4 = f_newAcc(), sTy = array.new_int(4, 0), sRi = array.new_int(4, -1), sSq = array.new_int(4, 0), sTm = array.new_int(4, 0), sLb = array.new_string(4, ""), sWk = array.new_bool(4, false), pT = array.new<PBrk>(), pP = array.new<PBrk>(), rH = array.new_float(4, na), rL = array.new_float(4, na), alS = array.new_int(), alT = array.new_string(), eKeys = array.new_string(), lh = array.new_float(4 * LEGM, na), ll = array.new_float(4 * LEGM, na))
 
 f_engAcc(Eng e, int a) => a == 0 ? e.a1 : a == 1 ? e.a2 : a == 2 ? e.a3 : e.a4
 
@@ -1209,8 +1210,18 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 // נכס שממשיך לרדת/לעלות אחרי השבירה — לא מחדש אותה.
                 // חידוש אחרי שבירה נגדית: מאז שה-SSMT נרשמה נרשמה שבירה בכיוון ההפוך, ועכשיו
                 // הנכס שעשה אותה קובע קיצון חדש מעבר — זו שבירה חדשה (כמו ב-Fill)
-                [rb1, rp1, rb2, rp2, rok] = f_pts(f_engAcc(e, f_taker(nS, k >= 2 ? 2 : 0, k >= 2 ? 3 : 2)), isBull, nT == 2, nI)
-                bool reNew = not isNew and not (oldTy == 1 and nT == 2) and rok and rb2 == t and (isBull ? e.tDn : e.tUp) > array.get(e.sTm, k)
+                Acc lA = f_engAcc(e, f_taker(nS, k >= 2 ? 2 : 0, k >= 2 ? 3 : 2))
+                [rb1, rp1, rb2, rp2, rok] = f_pts(lA, isBull, nT == 2, nI)
+                // HSSMT חזקה = הנכס שסגר מעבר לקח גם את הקיצון בפתיל של תת-המחזור (את הנזילות).
+                // בלי זה היא חלשה (המחיר כנראה יחזור לאסוף). כשהנזילות נלקחת אחר כך והשבירה
+                // עדיין קיימת — זו HSSMT חדשה (חזקה).
+                array<float> wA = f_accA(lA, isBull, false)
+                float wRef = nI >= 0 and nI < array.size(wA) ? array.get(wA, nI) : na
+                [wBp, wBb] = f_take(isBull, wA, f_accPA(lA, isBull, false), nI, f_accV(lA, isBull, false), f_accP(lA, isBull, false))
+                bool strong = nT == 2 and not na(wRef) and f_beyond(isBull, wBp, wRef)
+                bool liqNew = not isNew and oldTy == 2 and nT == 2 and strong and not array.get(e.sWk, k)
+                array.set(e.sWk, k, strong)
+                bool reNew = liqNew or (not isNew and not (oldTy == 1 and nT == 2) and rok and rb2 == t and (isBull ? e.tDn : e.tUp) > array.get(e.sTm, k))
                 if isNew or (oldTy == 1 and nT == 2) or reNew
                     e.seq := e.seq + 1
                     array.set(e.sSq, k, e.seq)
@@ -1883,7 +1894,7 @@ f_cands(Eng e) =>
             if ty != 0 and not f_closed(array.get(e.sLb, k))
                 [qTop, qStar, qIn] = f_ssQS(e, k)
                 if not (qsFilt and qsUseCls(e.cls) and not qIn)
-                    array.push(out, Cand.new(typ = 1, dir = k % 2 == 1 ? 1 : -1, pair = k >= 2, seq = array.get(e.sSq, k), t = array.get(e.sTm, k), tx = (ty == 2 ? "H" : "S") + qStar + (k >= 2 ? pairTag : ""), ix = k, qTop = qTop, hs = ty))
+                    array.push(out, Cand.new(typ = 1, dir = k % 2 == 1 ? 1 : -1, pair = k >= 2, seq = array.get(e.sSq, k), t = array.get(e.sTm, k), tx = (ty == 2 ? (array.get(e.sWk, k) ? "H" : "H⁻") : "S") + qStar + (k >= 2 ? pairTag : ""), ix = k, qTop = qTop, hs = ty))
         for s = 0 to 1
             array<PBrk> st = s == 0 ? e.pT : e.pP
             for dd = 0 to 1
@@ -2100,7 +2111,7 @@ f_drawSS(Eng e, Cand c, bool dim) =>
             float y1  = isBull ? p1 - pad - sh : p1 + pad + sh
             float y2  = isBull ? p2 - pad - sh : p2 + pad + sh
             array.push(dLn, line.new(b1, y1, b2, y2, xloc = xloc.bar_time, color = col, width = 1))
-        string txt = (c.qTop != "" ? c.qTop + "\n" : "") + (isH ? "HSSMT" : "SSMT") + " · " + f_assets(lb)
+        string txt = (c.qTop != "" ? c.qTop + "\n" : "") + (isH ? (array.get(e.sWk, k) ? "HSSMT" : "HSSMT⁻ בלי נזילות") : "SSMT") + " · " + f_assets(lb)
         // כמה תוויות כבר יושבות על אותו נר באותו צד — מזיזים את הזאת מעליהן/מתחתן
         int nSt = 0
         for [i, tt] in ssLT
