@@ -1,4 +1,4 @@
-// v18 · 2026-12-28
+// v19 · 2026-12-28
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -900,6 +900,8 @@ type Eng
     int           rT         = 0      // פתיחת הנר שעוד לא נסגר
     int           tUp        = 0      // הנר האחרון שבו נרשמה שבירה עולה / יורדת במסגרת
     int           tDn        = 0
+    int           eUp        = 0      // רגע השבירה (לא הרישום) של השבירה העולה / היורדת האחרונה
+    int           eDn        = 0
     array<float>  lh                  // גבוהים/נמוכים/זמנים של הנרות האחרונים, לכל נכס ברצף: [נכס*LEGM + i]
     array<float>  ll
     array<bool>   sWk                 // HSSMT חזקה: הנכס שסגר מעבר לקח גם את הקיצון בפתיל (את הנזילות)
@@ -1009,9 +1011,11 @@ f_legA(int d, array<float> q, float tk, bool edge, bool use) =>
     [lb, lt, lf, lm, lv]
 
 // שבירה חדשה להתראה — רק 5m ומעלה. נשמרות 10 האחרונות.
-f_addAl(Eng e, string tx) =>
+f_addAl(Eng e, string tx, int ev) =>
     e.tUp := str.startswith(tx, "▲") ? e.lastT : e.tUp
     e.tDn := str.startswith(tx, "▼") ? e.lastT : e.tDn
+    e.eUp := str.startswith(tx, "▲") ? ev : e.eUp
+    e.eDn := str.startswith(tx, "▼") ? ev : e.eDn
     if e.cls >= 2
         e.alC := e.alC + 1
         array.push(e.alS, e.alC)
@@ -1043,7 +1047,7 @@ f_addPsp(Eng e, bool pair, bool bear, bool weak, array<float> qa, array<float> q
             own := na
         e.seq := e.seq + 1
         PBrk b = PBrk.new(dir = bear ? -1 : 1, weak = weak, nq = array.get(qa, ix), es = array.get(qb, ix), ym = pair ? na : array.get(qy, ix), cont = lf, born = born, inQ1 = inQ1, pair = pair, seq = e.seq, regT = t, mkY = array.get(qc, ix), own = own, early = cur, sw = sw, swA = msk % 2 == 1, swB = math.floor(msk / 2) % 2 == 1, swC = math.floor(msk / 4) % 2 == 1)
-        f_addAl(e, (bear ? "▼" : "▲") + "PSP" + (pair ? " " + nm3 + "/" + nm4 : ""))
+        f_addAl(e, (bear ? "▼" : "▲") + "PSP" + (pair ? " " + nm3 + "/" + nm4 : ""), born)
         array.unshift(st, b)
         while array.size(st) > pspDepth
             array.pop(st)
@@ -1149,7 +1153,7 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                     gr.fVis  := gr.visits
                     e.seq    := e.seq + 1
                     gr.fSeq  := e.seq
-                    f_addAl(e, (gr.dir == 1 ? "▲" : "▼") + "F" + str.tostring(gr.fDeg) + " " + gr.fLead)
+                    f_addAl(e, (gr.dir == 1 ? "▲" : "▼") + "F" + str.tostring(gr.fDeg) + " " + gr.fLead, t)
 
         // ══ SSMT ══
         bool canP  = not na(e.a1.hi) and not na(e.a2.hi) and not na(e.a3.hi) and not na(e.a4.hi)
@@ -1215,7 +1219,7 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                     array.set(e.sTm, k, t)
                 // התראה: חדשה, S שהפכה ל-H, או חידוש. לא על (all/core closed).
                 if (isNew or (oldTy == 1 and nT == 2) or reNew) and not f_closed(nS)
-                    f_addAl(e, (isBull ? "▲" : "▼") + (nT == 2 ? "HSSMT " : "SSMT ") + f_assets(nS))
+                    f_addAl(e, (isBull ? "▲" : "▼") + (nT == 2 ? "HSSMT " : "SSMT ") + f_assets(nS), t)
             else
                 array.set(e.sTy, k, 0)
                 array.set(e.sRi, k, -1)
@@ -1336,6 +1340,18 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 bool cur = m >= 4
                 bool pr  = m % 4 >= 2
                 f_addPsp(e, pr, m % 2 == 0, pr ? false : (cur ? eW : nW), pr ? q3 : q1, pr ? q4 : q2, q3, qc, lf, cur ? t : tMid, cur ? cq1 : q1Mid, t, cur, array.get(pS, m), array.get(pM, m))
+        // SSMT/HSSMT שהנכס שלה קבע קיצון חדש באותו נר שבו נוצרה שבירה הפוכה (למשל PSP
+        // מגמתי) — שתיהן קרו באותו רגע: ה-SSMT מקבלת את הנר הזה, וכללי התיקו מכריעים
+        // (HSSMT מול PSP מגמתי, שלישייה מול זוג)
+        for k = 0 to 3
+            int sk = array.get(e.sTy, k)
+            bool bk = k % 2 == 1
+            if sk != 0 and array.get(e.sTm, k) != t and (bk ? e.eDn : e.eUp) == t
+                [xb1, xp1, xb2, xp2, xok] = f_pts(f_engAcc(e, f_taker(array.get(e.sLb, k), k >= 2 ? 2 : 0, k >= 2 ? 3 : 2)), bk, sk == 2, array.get(e.sRi, k))
+                if xok and xb2 == t
+                    e.seq := e.seq + 1
+                    array.set(e.sSq, k, e.seq)
+                    array.set(e.sTm, k, t)
     did
 
 // היסטוריית שני הנרות הקודמים של כל נכס — בתוך המנוע
