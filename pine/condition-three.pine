@@ -1,4 +1,4 @@
-// v19 · 2026-12-28
+// v20 · 2026-12-28
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -1340,14 +1340,14 @@ f_step(Eng e, int t, array<float> q1, array<float> q2, array<float> q3, array<fl
                 bool cur = m >= 4
                 bool pr  = m % 4 >= 2
                 f_addPsp(e, pr, m % 2 == 0, pr ? false : (cur ? eW : nW), pr ? q3 : q1, pr ? q4 : q2, q3, qc, lf, cur ? t : tMid, cur ? cq1 : q1Mid, t, cur, array.get(pS, m), array.get(pM, m))
-        // SSMT/HSSMT שהנכס שלה קבע קיצון חדש באותו נר שבו נוצרה שבירה הפוכה (למשל PSP
+        // SSMT/HSSMT שהנכס שלה קבע קיצון חדש בפתיל (לקח נזילות) באותו נר שבו נוצרה שבירה הפוכה (למשל PSP
         // מגמתי) — שתיהן קרו באותו רגע: ה-SSMT מקבלת את הנר הזה, וכללי התיקו מכריעים
         // (HSSMT מול PSP מגמתי, שלישייה מול זוג)
         for k = 0 to 3
             int sk = array.get(e.sTy, k)
             bool bk = k % 2 == 1
             if sk != 0 and array.get(e.sTm, k) != t and (bk ? e.eDn : e.eUp) == t
-                [xb1, xp1, xb2, xp2, xok] = f_pts(f_engAcc(e, f_taker(array.get(e.sLb, k), k >= 2 ? 2 : 0, k >= 2 ? 3 : 2)), bk, sk == 2, array.get(e.sRi, k))
+                [xb1, xp1, xb2, xp2, xok] = f_pts(f_engAcc(e, f_taker(array.get(e.sLb, k), k >= 2 ? 2 : 0, k >= 2 ? 3 : 2)), bk, false, array.get(e.sRi, k))
                 if xok and xb2 == t
                     e.seq := e.seq + 1
                     array.set(e.sSq, k, e.seq)
@@ -1966,8 +1966,10 @@ f_latest(array<Cand> cs) =>
         int  ld  = array.get(cs, li).dir
         bool tie = false
         int  pi  = -1
-        int  hsD = 0
-        bool erT = false
+        bool hU  = false
+        bool hDn = false
+        bool eU  = false
+        bool eDn = false
         bool tU  = false
         bool tD  = false
         bool pU  = false
@@ -1976,9 +1978,11 @@ f_latest(array<Cand> cs) =>
             Cand c = array.get(cs, i)
             if f_elig(cs, c)
                 tie := tie or (f_ev(c) == lt and c.dir != ld)
-                hsD := f_ev(c) == lt and c.typ == 1 and c.hs == 2 ? c.dir : hsD
-                erT := erT or (f_ev(c) == lt and c.typ == 2 and c.er)
                 bool atL = f_ev(c) == lt
+                hU  := hU or (atL and c.typ == 1 and c.hs == 2 and c.dir == 1)
+                hDn := hDn or (atL and c.typ == 1 and c.hs == 2 and c.dir == -1)
+                eU  := eU or (atL and c.typ == 2 and c.er and c.dir == 1)
+                eDn := eDn or (atL and c.typ == 2 and c.er and c.dir == -1)
                 tU  := tU or (atL and not c.pair and c.dir == 1)
                 tD  := tD or (atL and not c.pair and c.dir == -1)
                 pU  := pU or (atL and c.pair and c.dir == 1)
@@ -1988,12 +1992,13 @@ f_latest(array<Cand> cs) =>
                         pi := i
                     else if f_newer(c, array.get(cs, pi))
                         pi := i
-        // PSP מגמתי מול HSSMT הפוכה באותו נר — ה-HSSMT מנצחת (המגמתי נרשם לפני אישור)
-        bool hsWin = tie and hsD != 0 and erT
-        // שלישייה מול זוג באותו נר, בכיוונים הפוכים — השלישייה גוברת
+        // 1. שלישייה מול זוג באותו נר, בכיוונים הפוכים — השלישייה גוברת (כשהיא כולה בכיוון אחד)
         int  trD   = tU != tD ? (tU ? 1 : -1) : 0
         bool trWin = tie and trD != 0 and (trD == 1 ? pDn : pU)
-        int pd = hsWin ? hsD : trWin ? trD : tie and pi >= 0 ? array.get(cs, pi).dir : ld
+        // 2. HSSMT מול PSP מגמתי הפוך באותו נר — ה-HSSMT מנצחת (רק כשה-HSSMT בכיוון אחד)
+        int  hsD   = hU and not hDn and eDn ? 1 : hDn and not hU and eU ? -1 : 0
+        bool hsWin = tie and hsD != 0
+        int pd = trWin ? trD : hsWin ? hsD : tie and pi >= 0 ? array.get(cs, pi).dir : ld
         int bi = -1
         for i = 0 to n - 1
             Cand c = array.get(cs, i)
