@@ -1,4 +1,4 @@
-// v17 · 2026-12-28
+// v18 · 2026-12-28
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -1952,12 +1952,21 @@ f_latest(array<Cand> cs) =>
         int  pi  = -1
         int  hsD = 0
         bool erT = false
+        bool tU  = false
+        bool tD  = false
+        bool pU  = false
+        bool pDn = false
         for i = 0 to n - 1
             Cand c = array.get(cs, i)
             if f_elig(cs, c)
                 tie := tie or (f_ev(c) == lt and c.dir != ld)
                 hsD := f_ev(c) == lt and c.typ == 1 and c.hs == 2 ? c.dir : hsD
                 erT := erT or (f_ev(c) == lt and c.typ == 2 and c.er)
+                bool atL = f_ev(c) == lt
+                tU  := tU or (atL and not c.pair and c.dir == 1)
+                tD  := tD or (atL and not c.pair and c.dir == -1)
+                pU  := pU or (atL and c.pair and c.dir == 1)
+                pDn := pDn or (atL and c.pair and c.dir == -1)
                 if f_ev(c) < lt
                     if pi < 0
                         pi := i
@@ -1965,7 +1974,10 @@ f_latest(array<Cand> cs) =>
                         pi := i
         // PSP מגמתי מול HSSMT הפוכה באותו נר — ה-HSSMT מנצחת (המגמתי נרשם לפני אישור)
         bool hsWin = tie and hsD != 0 and erT
-        int pd = hsWin ? hsD : tie and pi >= 0 ? array.get(cs, pi).dir : ld
+        // שלישייה מול זוג באותו נר, בכיוונים הפוכים — השלישייה גוברת
+        int  trD   = tU != tD ? (tU ? 1 : -1) : 0
+        bool trWin = tie and trD != 0 and (trD == 1 ? pDn : pU)
+        int pd = hsWin ? hsD : trWin ? trD : tie and pi >= 0 ? array.get(cs, pi).dir : ld
         int bi = -1
         for i = 0 to n - 1
             Cand c = array.get(cs, i)
