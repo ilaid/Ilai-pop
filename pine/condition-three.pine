@@ -1,4 +1,4 @@
-// v21 · 2026-12-28
+// v22 · 2026-12-28
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -1934,14 +1934,25 @@ f_dispTx(Cand c, array<Cand> cs) =>
             r := str.replace_all(c.tx, pairTag, "")
     r
 
-// השבירה האחרונה. אין העדפה בין סוגי שבירות — רק מי אחרונה.
+// SSMT היא החלשה מכל השבירות: היא לא קובעת כיוון כשיש שבירה חיה הפוכה מכל סוג אחר
+// (HSSMT, Fill, PSP). היא נשארת, ומופיעה בצד.
+f_weak(Cand c) => c.typ == 1 and c.hs == 1
+f_elig(array<Cand> cs, Cand c) =>
+    bool ok = true
+    if f_weak(c)
+        for o in cs
+            ok := ok and not (o.dir != c.dir and not f_weak(o))
+    ok
+
+// השבירה האחרונה (מבין אלה שיכולות לקבוע) — מי אחרונה, בלי העדפה נוספת
 f_latest(array<Cand> cs) =>
     int li = -1
     for [i, c] in cs
-        if li < 0
-            li := i
-        else if f_newer(c, array.get(cs, li))
-            li := i
+        if f_elig(cs, c)
+            if li < 0
+                li := i
+            else if f_newer(c, array.get(cs, li))
+                li := i
     li
 
 // תיקו: על אותו נר כמו האחרונה יש שבירה בכיוון ההפוך — אין כיוון
@@ -1950,7 +1961,7 @@ f_tie(array<Cand> cs, int li) =>
     if li >= 0
         Cand l = array.get(cs, li)
         for c in cs
-            r := r or (f_ev(c) == f_ev(l) and c.dir != l.dir)
+            r := r or (f_ev(c) == f_ev(l) and c.dir != l.dir and f_elig(cs, c))
     r
 
 f_colC(Cand c) => c.pair ? colPair : c.dir == 1 ? colBull : colBear
