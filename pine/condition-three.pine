@@ -1,4 +1,4 @@
-// v20 · 2026-12-28
+// v21 · 2026-12-28
 //@version=5
 indicator("QT Cracking Correlations", shorttitle = "QT CC", overlay = true, max_labels_count = 100, max_lines_count = 100, max_boxes_count = 50)
 
@@ -1911,17 +1911,6 @@ f_cands(Eng e) =>
                             array.push(out, Cand.new(typ = 2, dir = pdir, pair = s == 1, seq = b.seq, t = b.regT, tx = "P" + (s == 1 ? pairTag : ""), ix = i, inQ1 = b.inQ1, shT = b.born, er = b.early))
     out
 
-// HSSMT חזקה מ-SSMT: SSMT לא קובעת כיוון כשיש HSSMT חיה בכיוון ההפוך באותה
-// מסגרת. היא נשארת, ומופיעה בצד כ-✗.
-f_elig(array<Cand> cs, Cand c) =>
-    bool ok = true
-    if c.typ == 1 and c.hs == 1
-        for i = 0 to array.size(cs) - 1
-            Cand o = array.get(cs, i)
-            if o.typ == 1 and o.hs == 2 and o.dir != c.dir
-                ok := false
-    ok
-
 // רגע השבירה: PSP — נר הסווינג (הנר שהפך ל-PCP), גם שהוא מאושר רק בנר הבא.
 // Fill ו-SSMT — הנר שעשה את השבירה.
 f_ev(Cand c) => c.shT > 0 ? c.shT : c.t
@@ -1929,7 +1918,7 @@ f_ev(Cand c) => c.shT > 0 ? c.shT : c.t
 // a חדשה מ-b: לפי רגע השבירה, ובאותו רגע — לפי סדר הרישום
 f_newer(Cand a, Cand b) => f_ev(a) > f_ev(b) or (f_ev(a) == f_ev(b) and a.seq > b.seq)
 
-// אותה שבירה בשלישייה ובזוג: אותו סוג, כיוון ושעה
+// אותו סוג, כיוון ושעה — זוג שהוא כפיל של השלישייה (מוצג פעם אחת)
 f_twinKey(Cand c) => str.tostring(c.typ) + "/" + str.tostring(c.dir) + "/" + str.tostring(f_ev(c))
 
 // הטקסט בצד: שבירת זוג שיש לה תאומה חיה בשלישייה — בלי ʸʳ (שבירה אחת)
@@ -1945,70 +1934,24 @@ f_dispTx(Cand c, array<Cand> cs) =>
             r := str.replace_all(c.tx, pairTag, "")
     r
 
-// האחרונה שקובעת את הכיוון (מבין אלה שיכולות לקבוע — ראה f_elig).
-// שתי שבירות מנוגדות באותו נר — אף אחת לא קובעת: הולכים עם הכיוון שהיה לפני
-// הנר הזה (השבירה החיה האחרונה שלפניו). אם אין שום שבירה חיה לפניו — האחרונה
-// שנרשמה. מחזיר את השבירה הכי חדשה בכיוון שנקבע.
-// (בלי or על array.get — ב-Pine ה-or לא עוצר באמצע.)
+// השבירה האחרונה. אין העדפה בין סוגי שבירות — רק מי אחרונה.
 f_latest(array<Cand> cs) =>
     int li = -1
-    int n  = array.size(cs)
-    if n > 0
-        for i = 0 to n - 1
-            Cand c = array.get(cs, i)
-            if f_elig(cs, c)
-                if li < 0
-                    li := i
-                else if f_newer(c, array.get(cs, li))
-                    li := i
-    if li >= 0
-        int  lt  = f_ev(array.get(cs, li))
-        int  ld  = array.get(cs, li).dir
-        bool tie = false
-        int  pi  = -1
-        bool hU  = false
-        bool hDn = false
-        bool eU  = false
-        bool eDn = false
-        bool tU  = false
-        bool tD  = false
-        bool pU  = false
-        bool pDn = false
-        for i = 0 to n - 1
-            Cand c = array.get(cs, i)
-            if f_elig(cs, c)
-                tie := tie or (f_ev(c) == lt and c.dir != ld)
-                bool atL = f_ev(c) == lt
-                hU  := hU or (atL and c.typ == 1 and c.hs == 2 and c.dir == 1)
-                hDn := hDn or (atL and c.typ == 1 and c.hs == 2 and c.dir == -1)
-                eU  := eU or (atL and c.typ == 2 and c.er and c.dir == 1)
-                eDn := eDn or (atL and c.typ == 2 and c.er and c.dir == -1)
-                tU  := tU or (atL and not c.pair and c.dir == 1)
-                tD  := tD or (atL and not c.pair and c.dir == -1)
-                pU  := pU or (atL and c.pair and c.dir == 1)
-                pDn := pDn or (atL and c.pair and c.dir == -1)
-                if f_ev(c) < lt
-                    if pi < 0
-                        pi := i
-                    else if f_newer(c, array.get(cs, pi))
-                        pi := i
-        // 1. שלישייה מול זוג באותו נר, בכיוונים הפוכים — השלישייה גוברת (כשהיא כולה בכיוון אחד)
-        int  trD   = tU != tD ? (tU ? 1 : -1) : 0
-        bool trWin = tie and trD != 0 and (trD == 1 ? pDn : pU)
-        // 2. HSSMT מול PSP מגמתי הפוך באותו נר — ה-HSSMT מנצחת (רק כשה-HSSMT בכיוון אחד)
-        int  hsD   = hU and not hDn and eDn ? 1 : hDn and not hU and eU ? -1 : 0
-        bool hsWin = tie and hsD != 0
-        int pd = trWin ? trD : hsWin ? hsD : tie and pi >= 0 ? array.get(cs, pi).dir : ld
-        int bi = -1
-        for i = 0 to n - 1
-            Cand c = array.get(cs, i)
-            if c.dir == pd
-                if bi < 0
-                    bi := i
-                else if f_newer(c, array.get(cs, bi))
-                    bi := i
-        li := bi
+    for [i, c] in cs
+        if li < 0
+            li := i
+        else if f_newer(c, array.get(cs, li))
+            li := i
     li
+
+// תיקו: על אותו נר כמו האחרונה יש שבירה בכיוון ההפוך — אין כיוון
+f_tie(array<Cand> cs, int li) =>
+    bool r = false
+    if li >= 0
+        Cand l = array.get(cs, li)
+        for c in cs
+            r := r or (f_ev(c) == f_ev(l) and c.dir != l.dir)
+    r
 
 f_colC(Cand c) => c.pair ? colPair : c.dir == 1 ? colBull : colBear
 
@@ -2160,6 +2103,7 @@ var array<int> supE = array.new_int()
 var array<int> supC = array.new_int()
 var array<int> effD = array.new_int(9, 0)
 var array<int> effS = array.new_int(9, 0)
+var array<int> effT = array.new_int(9, 0)   // תיקו: רגע השבירות ההפוכות שנוצרו יחד (0 = אין)
 
 // "מתי" = השעה שכתובה בצד: פתיחת נר השבירה (PSP — נר הסווינג, Fill שעלה דרגה —
 // נר העלייה). כך 4H של 10:00 לפני 15m של 12:15, כמו שקוראים אותן.
@@ -2197,12 +2141,14 @@ if barstate.islast and tfClass != 0
                         Cand c = array.get(cs, i)
                         if not f_supp(c, cls)
                             array.push(ok, c)
-                int li = f_latest(ok)
-                int d  = 0
-                int sC = cls
-                if li >= 0
+                int  li = f_latest(ok)
+                bool tq = f_tie(ok, li)
+                int  d  = 0
+                int  sC = cls
+                array.set(effT, k, tq ? f_ev(array.get(ok, li)) : 0)
+                if li >= 0 and not tq
                     d := array.get(ok, li).dir
-                else if cascadeOn and array.size(supD) > 0
+                else if li < 0 and cascadeOn and array.size(supD) > 0
                     // אין לה שבירה שקובעת — הכיוון של השבירה הגבוהה האחרונה
                     int bI = 0
                     // ב-Pine לולאה מ-1 עד 0 רצה אחורה — לכן רק כשיש יותר מאחת
@@ -2214,7 +2160,7 @@ if barstate.islast and tfClass != 0
                     sC := array.get(supC, bI)
                 array.set(effD, k, d)
                 array.set(effS, k, sC)
-                array.set(ownC, cls, li >= 0)
+                array.set(ownC, cls, li >= 0 and not tq)
                 if array.size(ok) > 0
                     for i = 0 to array.size(ok) - 1
                         Cand c = array.get(ok, i)
@@ -2360,6 +2306,7 @@ if barstate.islast
                     array<Cand> cs = f_cands(e)
                     int  eD  = array.get(effD, k)
                     bool two = tbl2St and eD != 0 and eD == upD
+                    int  tT  = array.get(effT, k)
                     upD := eD
                     int  eS  = array.get(effS, k)
                     int  li  = f_leadIn(cs, eD, cls)
@@ -2401,13 +2348,20 @@ if barstate.islast
                                     array.push(seen, ky)
                                     string it = f_dispTx(c, cs) + (ix == li and cornerWhen ? f_whenTx(c, cls) : cornerAllT ? " " + f_tmTx(c, cls) : "")
                                     tA := tA + (tA == "" ? "" : " · ") + it
+                        // תיקו: השבירות ההפוכות שנוצרו יחד — שתיהן בעמודת הפעילות, באפור (אין כיוון)
+                        if tT > 0
+                            for c in cs
+                                string ky = f_twinKey(c)
+                                if f_ev(c) == tT and not array.includes(seen, ky)
+                                    array.push(seen, ky)
+                                    tA := tA + (tA == "" ? "" : " · ") + (c.dir == 1 ? "▲" : "▼") + f_dispTx(c, cs) + (tA == "" and cornerWhen ? f_whenTx(c, cls) : "")
                         // הנגדיות: כל החיות שלא פעילות (או רק האחרונה מכל סוג), מהחדשה לישנה,
                         // מקובצות לפי כיוון — החץ נכתב פעם אחת לכל קבוצה.
                         array<int> oI = array.new_int()
                         if array.size(cs) > 0
                             for i = 0 to array.size(cs) - 1
                                 Cand c = array.get(cs, i)
-                                if not f_act(c, cls, eD)
+                                if not f_act(c, cls, eD) and not (tT > 0 and f_ev(c) == tT)
                                     array.push(oI, i)
                         // מיון: החדשה ראשונה
                         int oN = array.size(oI)
