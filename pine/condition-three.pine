@@ -1,4 +1,4 @@
-// v1 · 2026-12-08
+// v2 · 2026-12-29
 //@version=5
 indicator("Sav FX - True Opens + Index Table", shorttitle = "True Opens Table", overlay = true, max_lines_count = 100, max_labels_count = 100)
 
@@ -14,6 +14,26 @@ indicator("Sav FX - True Opens + Index Table", shorttitle = "True Opens Table", 
 //
 //  The index names head the columns once, and every row is one level with
 //  "above" or "below" under each index.
+//
+//  Every level is the open of the SECOND cell inside its container, and it is
+//  born the moment that second cell opens, on the 18:00 New York clock:
+//
+//    TNcP   2nd 5.625 min in the 22.5 min       22.5 block + 5:37.5
+//    TMcO   2nd 22.5 min in the 90 min          90 block + 22:30
+//    T90O   2nd 90 min in the session           session + 90 min
+//    TDO    2nd session in the day              00:00
+//    TWO    2nd day in the week                 Monday 18:00 (Tuesday's day)
+//    TMO    2nd week in the month               Sunday 18:00 of the week whose
+//                                               Tuesday falls on the 8th-14th
+//    TQO    2nd quarter of the quarter          18:00 before the trading day
+//           (by trading days, daily chart)      that opens it, e.g. 27.1.2026
+//    TYO    2nd 13-week quarter of the year     Sunday 18:00 before Q2's Monday
+//    T4YO   2nd year of the 4-year cycle        18:00 before 2024, 2028 open
+//    T16YO  2nd 4 years of the 16-year cycle    18:00 before 2027 opens
+//
+//  The year opens on the Monday of the week holding January's first Tuesday,
+//  and is four quarters of 13 weeks (a 53rd week goes to Q4). A week whose
+//  Tuesday and Thursday fall in different months is dead and has no month.
 // ═══════════════════════════════════════════════════════════════════════════════
 
 
@@ -37,8 +57,10 @@ useT90O = input.bool(true, "T90O - 2nd micro in the session",        group = g_t
 useTDO  = input.bool(true, "TDO   - 2nd session in the day",         group = g_to)
 useTWO  = input.bool(true, "TWO  - 2nd day in the week",             group = g_to)
 useTMO  = input.bool(true, "TMO  - 2nd week in the month",           group = g_to)
-useTYO  = input.bool(true, "TYO   - QT year open, 1 April",          group = g_to)
+useTQO  = input.bool(true, "TQO   - 2nd quarter of the quarter",     group = g_to)
+useTYO  = input.bool(true, "TYO   - 2nd quarter of the year",        group = g_to)
 useT4YO = input.bool(true, "T4YO - 2nd year in the four year cycle", group = g_to)
+useT16YO = input.bool(true, "T16YO - 2nd 4 years in the 16 years",   group = g_to)
 
 toStyle = toStyleIn == "Solid" ? line.style_solid : toStyleIn == "Dotted" ? line.style_dotted : line.style_dashed
 
@@ -81,9 +103,44 @@ MS_90   = 5400000
 MS_225  = 1350000
 MS_5625 = 337500
 
-// Every level's opening instant and the id of the container it belongs to,
-// off the New York wall clock. Order everywhere: TNcP, TMcO, T90O, TDO, TWO,
-// TMO, TYO, T4YO.
+NL = 10
+NAMES = array.from("TNcP", "TMcO", "T90O", "TDO", "TWO", "TMO", "TQO", "TYO", "T4YO", "T16YO")
+
+// noon of the New York date a timestamp falls on: adding whole days to it can
+// never slip across a daylight saving edge
+noonOf(int ts) =>
+    timestamp(gridTZ, year(ts, gridTZ), month(ts, gridTZ), dayofmonth(ts, gridTZ), 12, 0, 0)
+
+// 18:00 of the evening before a date: when that date's trading day opens.
+// Pulled back by the shift so it compares against real bar time
+evening18(int dateNoon) =>
+    prev = dateNoon - MS_DAY
+    timestamp(gridTZ, year(prev, gridTZ), month(prev, gridTZ), dayofmonth(prev, gridTZ), 18, 0, 0) - shiftMs
+
+// the Monday (noon) the QT year y opens on: the week holding January's first Tuesday
+yearNoon(int y) =>
+    jan1 = timestamp(gridTZ, y, 1, 1, 12, 0, 0)
+    ftd  = ((3 - dayofweek(jan1, gridTZ) + 7) % 7) + 1
+    noonOf(timestamp(gridTZ, y, 1, ftd, 12, 0, 0) - MS_DAY)
+
+// a futures trading day: Monday to Friday, less the nine holidays
+isTradingDay(int dn) =>
+    dw = dayofweek(dn, gridTZ)
+    m  = month(dn, gridTZ)
+    d  = dayofmonth(dn, gridTZ)
+    hol = (m == 1 and d == 1) or (m == 1 and d == 2 and dw == 2) or
+         (m == 1 and dw == 2 and d >= 15 and d <= 21) or
+         (m == 2 and dw == 2 and d >= 15 and d <= 21) or
+         (m == 5 and dw == 2 and d >= 25) or
+         (m == 6 and (d == 19 or (d == 18 and dw == 6) or (d == 20 and dw == 2))) or
+         (m == 7 and (d == 4 or (d == 3 and dw == 6) or (d == 5 and dw == 2))) or
+         (m == 9 and dw == 2 and d <= 7) or
+         (m == 11 and dw == 5 and d >= 22 and d <= 28) or
+         (m == 12 and (d == 25 or (d == 24 and dw == 6) or (d == 26 and dw == 2)))
+    dw >= 2 and dw <= 6 and not hol
+
+// Every level's opening instant and the id of the container it belongs to.
+// Order everywhere: TNcP, TMcO, T90O, TDO, TWO, TMO, TQO, TYO, T4YO, T16YO.
 grid() =>
     adj = time + shiftMs
     tod = (hour(adj, gridTZ) * 3600 + minute(adj, gridTZ) * 60 + second(adj, gridTZ)) * 1000 + adj % 1000
@@ -94,17 +151,16 @@ grid() =>
     l90      = time - md % MS_90
     l225     = time - md % MS_225
 
+    // from 18:00 the trading day belongs to the next date
     tday   = adj + MS_6H
     dw     = dayofweek(tday, gridTZ)
-    rawDay = dw == 1 ? 7 : dw - 1
+    rawDay = dw == 1 ? 7 : dw - 1            // Mon 1 .. Fri 5, Sat 6, Sun 7
 
     weekStart = dayStart - (rawDay - 1) * MS_DAY
-
-    tdayMid = timestamp(gridTZ, year(tday, gridTZ), month(tday, gridTZ), dayofmonth(tday, gridTZ), 12, 0, 0)
-    tueTs   = tdayMid + (2 - rawDay) * MS_DAY
-
-    mth = month(tday, gridTZ)
-    yr  = year(tday, gridTZ)
+    tdayMid   = noonOf(tday)
+    tueTs     = noonOf(tdayMid + (2 - rawDay) * MS_DAY)
+    thuTs     = noonOf(tdayMid + (4 - rawDay) * MS_DAY)
+    yr        = year(tday, gridTZ)
 
     tgtTNcP = l225 + MS_5625
     tgtTMcO = l90  + MS_225
@@ -112,100 +168,152 @@ grid() =>
     tgtTDO  = dayStart + MS_6H
     tgtTWO  = weekStart + MS_DAY
 
+    // month = the month of the week's Tuesday; week 2 = Tuesday on the 8th-14th
     wkY         = year(tueTs, gridTZ)
     wkM         = month(tueTs, gridTZ)
     firstNoon   = timestamp(gridTZ, wkY, wkM, 1, 12, 0, 0)
     firstTueDom = ((3 - dayofweek(firstNoon, gridTZ) + 7) % 7) + 1
-    wk2SunNoon  = timestamp(gridTZ, wkY, wkM, firstTueDom + 7, 12, 0, 0) - 2 * MS_DAY
+    wk2SunNoon  = noonOf(timestamp(gridTZ, wkY, wkM, firstTueDom + 7, 12, 0, 0) - 2 * MS_DAY)
     tgtTMO      = timestamp(gridTZ, year(wk2SunNoon, gridTZ), month(wk2SunNoon, gridTZ), dayofmonth(wk2SunNoon, gridTZ), 18, 0, 0) - shiftMs
+    deadWeek    = month(tueTs, gridTZ) != month(thuTs, gridTZ)
+    idTMO       = deadWeek ? -1 : tgtTMO
 
-    qtYearB  = mth >= 4 ? yr : yr - 1
-    tgtTYO   = timestamp(gridTZ, qtYearB, 3, 31, 18, 0, 0) - shiftMs
-    cycStart = yr - ((yr - 2023) % 4 + 4) % 4
-    tgtT4YO  = timestamp(gridTZ, cycStart, 12, 31, 18, 0, 0) - shiftMs
+    // the QT year this trading day belongs to, and its four 13-week quarters
+    qy  = tdayMid >= yearNoon(yr + 1) ? yr + 1 : tdayMid >= yearNoon(yr) ? yr : yr - 1
+    ys  = yearNoon(qy)
+    ye  = yearNoon(qy + 1)
+    q2  = noonOf(ys + 91 * MS_DAY)
+    q3  = noonOf(ys + 182 * MS_DAY)
+    q4  = noonOf(ys + 273 * MS_DAY)
+    qS  = tdayMid >= q4 ? q4 : tdayMid >= q3 ? q3 : tdayMid >= q2 ? q2 : ys
+    qE  = tdayMid >= q4 ? ye : tdayMid >= q3 ? q4 : tdayMid >= q2 ? q3 : q2
 
-    [tgtTNcP, tgtTMcO, tgtT90O, tgtTDO, tgtTWO, tgtTMO, tgtTYO, tgtT4YO, l225, l90, l6, dayStart, tgtTWO, tgtTMO, qtYearB, cycStart]
+    // the quarter's second sub-quarter: count its trading days, cut at a quarter
+    // (rounded, half up), and open on the trading day after the cut. Worked out
+    // once per quarter
+    var int cQS    = na
+    var int cTQday = na
+    if na(cQS) or qS != cQS
+        cQS := qS
+        n = 0
+        for k = 0 to 110
+            dn = noonOf(qS + k * MS_DAY)
+            if dn >= qE
+                break
+            if isTradingDay(dn)
+                n += 1
+        cut = math.round(n / 4.0)
+        cnt = 0
+        for k = 0 to 110
+            dn = noonOf(qS + k * MS_DAY)
+            if dn >= qE
+                break
+            if isTradingDay(dn)
+                if cnt == cut
+                    cTQday := dn
+                    break
+                cnt += 1
+    tgtTQO = evening18(cTQday)
+
+    tgtTYO = evening18(q2)
+
+    cyc     = qy - ((qy - 2023) % 4 + 4) % 4
+    tgtT4YO = evening18(yearNoon(cyc + 1))
+
+    c16      = qy - ((qy - 2023) % 16 + 16) % 16
+    tgtT16YO = evening18(yearNoon(c16 + 4))
+
+    [tgtTNcP, tgtTMcO, tgtT90O, tgtTDO, tgtTWO, tgtTMO, tgtTQO, tgtTYO, tgtT4YO, tgtT16YO, l225, l90, l6, dayStart, tgtTWO, idTMO, qS, qy, cyc, c16]
 
 // The live price of every level on whatever symbol this runs on, plus close.
 // Runs on the chart and, through request.security, on each index.
 levels() =>
-    [t0, t1, t2, t3, t4, t5, t6, t7, i0, i1, i2, i3, i4, i5, i6, i7] = grid()
-    tg  = array.from(t0, t1, t2, t3, t4, t5, t6, t7)
-    ids = array.from(i0, i1, i2, i3, i4, i5, i6, i7)
-    var price = array.new_float(8, na)
-    var cid   = array.new_int(8, na)
+    [t0, t1, t2, t3, t4, t5, t6, t7, t8, t9, i0, i1, i2, i3, i4, i5, i6, i7, i8, i9] = grid()
+    tg  = array.from(t0, t1, t2, t3, t4, t5, t6, t7, t8, t9)
+    ids = array.from(i0, i1, i2, i3, i4, i5, i6, i7, i8, i9)
+    var price = array.new_float(NL, na)
+    var cid   = array.new_int(NL, na)
     prevT = time[1]
-    for i = 0 to 7
+    for i = 0 to NL - 1
         c  = array.get(cid, i)
         id = array.get(ids, i)
         if toExpire and not na(c) and c != id
             array.set(price, i, na)
         t = array.get(tg, i)
-        // the first candle starting at or after the instant opens the level
-        if time >= t and prevT < t
+        // the first candle starting at or after the instant opens the level;
+        // in a dead week there is no month, so no TMO
+        if time >= t and prevT < t and id != -1
             array.set(price, i, open)
             array.set(cid, i, id)
-    [array.get(price, 0), array.get(price, 1), array.get(price, 2), array.get(price, 3), array.get(price, 4), array.get(price, 5), array.get(price, 6), array.get(price, 7), close]
+    [array.get(price, 0), array.get(price, 1), array.get(price, 2), array.get(price, 3), array.get(price, 4), array.get(price, 5), array.get(price, 6), array.get(price, 7), array.get(price, 8), array.get(price, 9), close]
 
 
 // ──────────────────── which levels belong to this timeframe ───────────────────
-tfMin = timeframe.in_seconds() / 60.0
-band1 = tfMin < 1
-band2 = tfMin >= 1    and tfMin < 5
-band3 = tfMin >= 5    and tfMin < 15
-band4 = tfMin >= 15   and tfMin < 60
-band5 = tfMin >= 60   and tfMin < 1440
-band6 = tfMin >= 1440
+//   below 5m       TDO  T90O  TMcO  TNcP
+//   5m - 15m       TWO  TDO   T90O  TMcO
+//   30m - 12H      TMO  TWO   TDO   T90O
+//   daily          T16YO  T4YO  TYO  TQO
+//   weekly, 1M     T16YO  T4YO  TYO
+//   2M, 3M         T16YO  T4YO
+//   4M and up      T16YO
+tfSec = timeframe.in_seconds()
+tfMul = timeframe.multiplier
+gA = timeframe.isintraday and tfSec < 300
+gB = timeframe.isintraday and tfSec >= 300 and tfSec < 1800
+gC = timeframe.isintraday and tfSec >= 1800
+gD = timeframe.isdaily
+gW = timeframe.isweekly or (timeframe.ismonthly and tfMul == 1)
+gM = timeframe.ismonthly and tfMul >= 2 and tfMul <= 3
+gL = timeframe.ismonthly and tfMul >= 4
 
 inTF = array.from(
-     useTNcP and (band1 or band2),
-     useTMcO and (band1 or band2),
-     useT90O and (band1 or band2 or band3 or band4),
-     useTDO  and (band2 or band3 or band4 or band5),
-     useTWO  and (band3 or band4 or band5),
-     useTMO  and (band4 or band5 or band6),
-     useTYO  and band6,
-     useT4YO and band6)
-
-NAMES = array.from("TNcP", "TMcO", "T90O", "TDO", "TWO", "TMO", "TYO", "T4YO")
+     useTNcP  and gA,
+     useTMcO  and (gA or gB),
+     useT90O  and (gA or gB or gC),
+     useTDO   and (gA or gB or gC),
+     useTWO   and (gB or gC),
+     useTMO   and gC,
+     useTQO   and gD,
+     useTYO   and (gD or gW),
+     useT4YO  and (gD or gW or gM),
+     useT16YO and (gD or gW or gM or gL))
 
 
 // ──────────────────────────── chart symbol: lines ─────────────────────────────
-[g0, g1, g2, g3, g4, g5, g6, g7, j0, j1, j2, j3, j4, j5, j6, j7] = grid()
-[c0, c1, c2, c3, c4, c5, c6, c7, cCl] = levels()
-tgts   = array.from(g0, g1, g2, g3, g4, g5, g6, g7)
-chartP = array.from(c0, c1, c2, c3, c4, c5, c6, c7)
+[g0, g1, g2, g3, g4, g5, g6, g7, g8, g9, j0, j1, j2, j3, j4, j5, j6, j7, j8, j9] = grid()
+[c0, c1, c2, c3, c4, c5, c6, c7, c8, c9, cCl] = levels()
+tgts   = array.from(g0, g1, g2, g3, g4, g5, g6, g7, g8, g9)
+chartP = array.from(c0, c1, c2, c3, c4, c5, c6, c7, c8, c9)
 
 lookahead = 20
 
 var array<line>  lns = array.new<line>()
 var array<label> lbs = array.new<label>()
 if barstate.isfirst
-    for i = 0 to 7
+    for i = 0 to NL - 1
         array.push(lns, line.new(na, na, na, na, color = toCol, width = toWidth, style = toStyle))
         array.push(lbs, label.new(na, na, text = array.get(NAMES, i), color = #00000000, textcolor = toCol, size = size.small, style = label.style_label_left))
 
 prevTime = time[1]
-for i = 0 to 7
+for i = 0 to NL - 1
     t = array.get(tgts, i)
-    if toOn and array.get(inTF, i) and time >= t and prevTime < t
+    if toOn and array.get(inTF, i) and time >= t and prevTime < t and not (i == 5 and j5 == -1)
         ln = array.get(lns, i)
         line.set_xy1(ln, bar_index, open)
         line.set_xy2(ln, bar_index, open)
         label.set_xy(array.get(lbs, i), bar_index, open)
 
 
-
 // ──────────────────────────── the four indices ────────────────────────────────
-[y0, y1, y2, y3, y4, y5, y6, y7, yCl] = request.security(symYM,  timeframe.period, levels(), ignore_invalid_symbol = true)
-[e0, e1, e2, e3, e4, e5, e6, e7, eCl] = request.security(symES,  timeframe.period, levels(), ignore_invalid_symbol = true)
-[n0, n1, n2, n3, n4, n5, n6, n7, nCl] = request.security(symNQ,  timeframe.period, levels(), ignore_invalid_symbol = true)
-[r0, r1, r2, r3, r4, r5, r6, r7, rCl] = request.security(symRTY, timeframe.period, levels(), ignore_invalid_symbol = true)
+[y0, y1, y2, y3, y4, y5, y6, y7, y8, y9, yCl] = request.security(symYM,  timeframe.period, levels(), ignore_invalid_symbol = true)
+[e0, e1, e2, e3, e4, e5, e6, e7, e8, e9, eCl] = request.security(symES,  timeframe.period, levels(), ignore_invalid_symbol = true)
+[n0, n1, n2, n3, n4, n5, n6, n7, n8, n9, nCl] = request.security(symNQ,  timeframe.period, levels(), ignore_invalid_symbol = true)
+[r0, r1, r2, r3, r4, r5, r6, r7, r8, r9, rCl] = request.security(symRTY, timeframe.period, levels(), ignore_invalid_symbol = true)
 
 
 // ──────────────────────────────── finish lines ────────────────────────────────
 if barstate.islast
-    for i = 0 to 7
+    for i = 0 to NL - 1
         ln = array.get(lns, i)
         lb = array.get(lbs, i)
         if toOn and array.get(inTF, i) and not na(array.get(chartP, i))
@@ -223,7 +331,7 @@ if barstate.islast
 //  T90O    below   below   below   below
 // Every word says where that index trades against ITS OWN open of that level.
 boxed = tbStyle == "Boxed"
-var table tb = table.new(tbPos, 5, 9, frame_color = boxed ? tbBord : na, frame_width = boxed ? tbLineW : 0, border_color = boxed ? tbBord : na, border_width = boxed ? tbLineW : 0)
+var table tb = table.new(tbPos, 5, NL + 1, frame_color = boxed ? tbBord : na, frame_width = boxed ? tbLineW : 0, border_color = boxed ? tbBord : na, border_width = boxed ? tbLineW : 0)
 
 cellBg = boxed ? tbBg : color.new(color.white, 100)
 
@@ -234,19 +342,19 @@ wordCell(int col, int row, string name, float cl, float lvl) =>
     table.cell(tb, col, row, txt, text_color = clr, bgcolor = cellBg, text_size = tbSize, tooltip = tip)
 
 if barstate.islast and tbOn
-    table.clear(tb, 0, 0, 4, 8)
+    table.clear(tb, 0, 0, 4, NL)
     hdr = array.from("", "YM", "ES", "NQ", "RTY")
     for c = 0 to 4
         table.cell(tb, c, 0, array.get(hdr, c), text_color = tbName, bgcolor = cellBg, text_size = tbSize)
 
-    yv = array.from(y0, y1, y2, y3, y4, y5, y6, y7)
-    ev = array.from(e0, e1, e2, e3, e4, e5, e6, e7)
-    nv = array.from(n0, n1, n2, n3, n4, n5, n6, n7)
-    rv = array.from(r0, r1, r2, r3, r4, r5, r6, r7)
+    yv = array.from(y0, y1, y2, y3, y4, y5, y6, y7, y8, y9)
+    ev = array.from(e0, e1, e2, e3, e4, e5, e6, e7, e8, e9)
+    nv = array.from(n0, n1, n2, n3, n4, n5, n6, n7, n8, n9)
+    rv = array.from(r0, r1, r2, r3, r4, r5, r6, r7, r8, r9)
 
     row = 1
     // biggest container on top
-    for i = 7 to 0
+    for i = NL - 1 to 0
         if array.get(inTF, i)
             table.cell(tb, 0, row, array.get(NAMES, i), text_color = tbName, bgcolor = cellBg, text_size = tbSize, text_halign = text.align_left)
             wordCell(1, row, "YM",  yCl, array.get(yv, i))
