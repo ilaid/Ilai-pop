@@ -1,4 +1,4 @@
-// v2 · 2026-12-29
+// v3 · 2026-12-30
 //@version=5
 indicator("Sav FX - True Opens + Index Table", shorttitle = "True Opens Table", overlay = true, max_lines_count = 100, max_labels_count = 100)
 
@@ -249,34 +249,27 @@ levels() =>
 
 
 // ──────────────────── which levels belong to this timeframe ───────────────────
-//   below 5m       TDO  T90O  TMcO  TNcP
-//   5m - 15m       TWO  TDO   T90O  TMcO
-//   30m - 12H      TMO  TWO   TDO   T90O
-//   daily          T16YO  T4YO  TYO  TQO
-//   weekly, 1M     T16YO  T4YO  TYO
-//   2M, 3M         T16YO  T4YO
-//   4M and up      T16YO
-tfSec = timeframe.in_seconds()
-tfMul = timeframe.multiplier
-gA = timeframe.isintraday and tfSec < 300
-gB = timeframe.isintraday and tfSec >= 300 and tfSec < 1800
-gC = timeframe.isintraday and tfSec >= 1800
-gD = timeframe.isdaily
-gW = timeframe.isweekly or (timeframe.ismonthly and tfMul == 1)
-gM = timeframe.ismonthly and tfMul >= 2 and tfMul <= 3
-gL = timeframe.ismonthly and tfMul >= 4
+// the same bands as v1, plus the two new levels: TQO on the daily chart only,
+// T16YO with the other yearly levels
+tfMin = timeframe.in_seconds() / 60.0
+band1 = tfMin < 1
+band2 = tfMin >= 1    and tfMin < 5
+band3 = tfMin >= 5    and tfMin < 15
+band4 = tfMin >= 15   and tfMin < 60
+band5 = tfMin >= 60   and tfMin < 1440
+band6 = tfMin >= 1440
 
 inTF = array.from(
-     useTNcP  and gA,
-     useTMcO  and (gA or gB),
-     useT90O  and (gA or gB or gC),
-     useTDO   and (gA or gB or gC),
-     useTWO   and (gB or gC),
-     useTMO   and gC,
-     useTQO   and gD,
-     useTYO   and (gD or gW),
-     useT4YO  and (gD or gW or gM),
-     useT16YO and (gD or gW or gM or gL))
+     useTNcP  and (band1 or band2),
+     useTMcO  and (band1 or band2),
+     useT90O  and (band1 or band2 or band3 or band4),
+     useTDO   and (band2 or band3 or band4 or band5),
+     useTWO   and (band3 or band4 or band5),
+     useTMO   and (band4 or band5 or band6),
+     useTQO   and timeframe.isdaily,
+     useTYO   and band6,
+     useT4YO  and band6,
+     useT16YO and band6)
 
 
 // ──────────────────────────── chart symbol: lines ─────────────────────────────
