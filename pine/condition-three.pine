@@ -1,4 +1,4 @@
-// v3 · 2026-12-30
+// v4 · 2026-12-30
 //@version=5
 indicator("Sav FX - True Opens + Index Table", shorttitle = "True Opens Table", overlay = true, max_lines_count = 100, max_labels_count = 100)
 
@@ -250,7 +250,7 @@ levels() =>
 
 // ──────────────────── which levels belong to this timeframe ───────────────────
 // the same bands as v1, plus the two new levels: TQO on the daily chart only,
-// T16YO with the other yearly levels
+// T16YO on the weekly chart and up
 tfMin = timeframe.in_seconds() / 60.0
 band1 = tfMin < 1
 band2 = tfMin >= 1    and tfMin < 5
@@ -269,7 +269,7 @@ inTF = array.from(
      useTQO   and timeframe.isdaily,
      useTYO   and band6,
      useT4YO  and band6,
-     useT16YO and band6)
+     useT16YO and band6 and not timeframe.isdaily)
 
 
 // ──────────────────────────── chart symbol: lines ─────────────────────────────
